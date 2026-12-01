@@ -7,6 +7,7 @@ namespace MyParcelNL\DevSeed\Setup\Patch\Data;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\Magento\Service\Config;
 
 /**
  * Writes the starter delivery costs matrix of the plugin from fixtures/delivery-costs.json, on default scope.
@@ -14,7 +15,7 @@ use MyParcelNL\DevSeed\Model\Fixtures;
  */
 class ConfigureDeliveryCosts implements DataPatchInterface
 {
-    public const XML_PATH_DELIVERY_COSTS = 'myparcelnl_magento_general/matrix/delivery_costs';
+    public const XML_PATH_DELIVERY_COSTS = Config::XML_PATH_GENERAL . 'matrix/delivery_costs';
 
     public function __construct(
         private readonly WriterInterface $configWriter,

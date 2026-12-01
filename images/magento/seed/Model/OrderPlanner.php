@@ -7,14 +7,12 @@ namespace MyParcelNL\DevSeed\Model;
 /**
  * Plans the seed orders as plain arrays: store, customer or guest, address, items, shipping, delivery options,
  * payment, status and date. No Magento dependency, so unit tests run on the host.
- * The same seed gives the same plan (mt_srand); about 80 % MyParcel orders, never pickup.
+ * The same seed and the same \$now give the same plan (mt_srand); about 80 % MyParcel orders, never pickup.
  */
 class OrderPlanner
 {
-    private const STORES     = ['nl' => 40, 'be_nl' => 20, 'be_fr' => 15, 'it' => 25];
     private const COUNTRIES  = ['NL' => 35, 'BE' => 20, 'DE' => 10, 'FR' => 10, 'IT' => 15, 'US' => 10];
     private const PAYMENTS   = ['checkmo', 'banktransfer', 'cashondelivery'];
-    private const WEBSITES   = ['nl' => 'nl', 'be_nl' => 'be', 'be_fr' => 'be', 'it' => 'it'];
     private const FIRSTNAMES = ['Sanne', 'Bram', 'Noor', 'Luca', 'Emma', 'Milan', 'Julia', 'Lars', 'Sofia', 'Tom'];
     private const LASTNAMES  = ['Jansen', 'Bakker', 'Smit', 'Maes', 'Wouters', 'Bianchi', 'Romano', 'Dekker', 'Claes', 'Ricci'];
     private const DAY        = 86400;
@@ -46,6 +44,14 @@ class OrderPlanner
         $statuses = $this->statuses($shipping);
 
         $customers = array_column($this->fixtures->customers(), 'email', 'website');
+        $weights   = [];
+        $websiteOf = [];
+        foreach ($this->fixtures->websites() as $website) {
+            foreach ($website['stores'] as $store) {
+                $weights[$store['code']]   = $store['order_weight'];
+                $websiteOf[$store['code']] = $website['code'];
+            }
+        }
         $addresses = [];
         foreach ($this->fixtures->addresses() as $address) {
             $addresses[$address['country']][] = $address['id'];
@@ -53,10 +59,10 @@ class OrderPlanner
 
         $plan = [];
         for ($i = 0; $i < $count; $i++) {
-            $store     = $this->weighted(self::STORES);
+            $store     = $this->weighted($weights);
             $country   = $this->weighted(self::COUNTRIES);
             $createdAt = $this->now - mt_rand(0, 30 * self::DAY - 1);
-            $email     = mt_rand(0, 1) ? ($customers[self::WEBSITES[$store]] ?? null) : null;
+            $email     = mt_rand(0, 1) ? ($customers[$websiteOf[$store]] ?? null) : null;
 
             $spec = [
                 'store_code'       => $store,
