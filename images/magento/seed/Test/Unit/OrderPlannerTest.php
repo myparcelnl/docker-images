@@ -155,7 +155,7 @@ it('reaches the free shipping amount for free shipping orders', function () {
     }
 });
 
-// Plugin Checkout::getDeliveryOptionsConfig() offers no morning or evening delivery for an age check product
+// Plugin Checkout::getDeliveryData() offers no morning or evening delivery for an age check product
 it('never combines age check with morning or evening', function () {
     $ageCheck = array_column(array_filter(
         (new Fixtures())->products(),
