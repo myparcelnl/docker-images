@@ -1,7 +1,7 @@
 # Test stack for the Magento image: the same containers as docker-magento, without Traefik.
 # Set IMAGE, MARIADB_VERSION and OPENSEARCH_VERSION (smoke.sh takes them from versions.json).
 # Optional: WEB_PORT (8080), FULL_URL (http://localhost:<WEB_PORT>), WITH_SEED (1), MAGENTO_CRYPT_KEY, MAGENTO_MODE (production),
-# and the plugin modes PLUGIN_VERSION, SDK_VERSION, PLUGIN_PATH, SDK_PATH, HYVA_MODULE_PATH, WITH_HYVA.
+# and the plugin modes PLUGIN_VERSION, SDK_VERSION, PLUGIN_PATH, SDK_PATH, HYVA_MODULE_PATH.
 name: magento-image-test
 
 services:
@@ -35,7 +35,6 @@ services:
       PLUGIN_PATH: ${PLUGIN_PATH:-}
       SDK_PATH: ${SDK_PATH:-}
       HYVA_MODULE_PATH: ${HYVA_MODULE_PATH:-}
-      WITH_HYVA: ${WITH_HYVA:-0}
       DB_HOST: db
       DB_NAME: magento
       DB_USER: magento

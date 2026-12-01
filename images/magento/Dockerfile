@@ -106,12 +106,8 @@ RUN bin/magento module:enable --all && \
     # di:compile writes an env.php with only cache_types; each container must create its own on install
     rm app/etc/env.php
 
-ARG SCD_ON_START=false
-
-# Versions with scd_on_start in versions.json deploy static content on the first start instead
-RUN if [ "${SCD_ON_START}" != true ]; then \
-      /usr/local/lib/magento-scripts/build/static-content-deploy.sh; \
-    fi && \
+# Luma and the backend in the plugin locales. The start deploys again when the files are missing.
+RUN /usr/local/lib/magento-scripts/build/static-content-deploy.sh && \
     test ! -e app/etc/env.php && \
     ! grep -q "'scopes'" app/etc/config.php
 
