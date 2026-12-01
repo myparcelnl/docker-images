@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       # older-than keeps the images of a build-magento.yml run that still runs (it starts at 03:00 on Monday).
-      # Run tags (ci-<run>-…) stay when the smoke test failed; the label pass and a new build leave untagged images.
+      # Run tags (ci-<run>-…) stay when the smoke test failed; the "Add the version labels" step of build-magento.yml and a new build leave untagged images.
       # The untagged platform images of a tagged multi-platform image are its children: the action keeps them.
       # buildcache-* tags are the registry cache of build-magento.yml. Each is one image manifest that refers to
       # its layers, so it keeps them. A new cache leaves the old one untagged, and this step deletes it.
