@@ -20,9 +20,10 @@ magento() {
 }
 
 # The password goes in an option file: with MYSQL_PWD the client warns about a passwordless login.
+# --skip-ssl: the 11.x client requires TLS, and MariaDB 10.11 (Magento 2.4.6) has no certificate.
 db_query() {
   mariadb --defaults-extra-file=<(printf '[client]\npassword="%s"\n' "$(sed 's/[\\"]/\\&/g' <<<"$DB_PASSWORD")") \
-    --connect-timeout=5 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -N -B "$DB_NAME" -e "$1"
+    --skip-ssl --connect-timeout=5 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -N -B "$DB_NAME" -e "$1"
 }
 
 sql_quote() {
