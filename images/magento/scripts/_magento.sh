@@ -32,9 +32,7 @@ opensearch_host() {
 
 # The same modules that the image build disables. config.php of the image already has them disabled.
 disabled_modules() {
-  local braintree
-  braintree="$(as_www /usr/local/lib/magento-scripts/build/braintree-modules.sh | paste -sd, -)"
-  printf 'Magento_TwoFactorAuth,Magento_AdminAdobeImsTwoFactorAuth%s' "${braintree:+,$braintree}"
+  as_www /usr/local/lib/magento-scripts/build/disabled-modules.sh | paste -sd, -
 }
 
 install_magento() {
