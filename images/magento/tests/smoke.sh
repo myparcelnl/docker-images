@@ -80,12 +80,11 @@ EOF2
 
 cmd_build() {
   local magento="${1:?Usage: smoke.sh build <magento> <php>}" php="${2:?Usage: smoke.sh build <magento> <php>}"
-  local image="$IMAGE_NAME:$magento-php$php" advisories scd_on_start start
+  local image="$IMAGE_NAME:$magento-php$php" advisories start
 
   [ "$(matrix_value "$magento" ".php | index([\"$php\"]) != null")" = true ] \
     || { echo "Magento $magento with PHP $php is not in versions.json" >&2; exit 1; }
   advisories="$(matrix_value "$magento" '.accepted_advisories // [] | tojson')"
-  scd_on_start="$(matrix_value "$magento" '.scd_on_start // false')"
 
   echo "Building $image"
   start=$SECONDS
@@ -93,7 +92,6 @@ cmd_build() {
     --build-arg "MAGENTO_VERSION=$magento" \
     --build-arg "PHP_VERSION=$php" \
     --build-arg "ACCEPTED_ADVISORIES=$advisories" \
-    --build-arg "SCD_ON_START=$scd_on_start" \
     --tag "$image" \
     "$IMAGE_DIR"
   add_version_labels "$image"
@@ -104,12 +102,11 @@ cmd_build() {
 
 cmd_check() {
   local magento="${1:?Usage: smoke.sh check <magento> <php>}" php="${2:?Usage: smoke.sh check <magento> <php>}"
-  local image="$IMAGE_NAME:$magento-php$php" advisories scd_on_start compose_env
+  local image="$IMAGE_NAME:$magento-php$php" advisories compose_env
 
   [ "$(matrix_value "$magento" ".php | index([\"$php\"]) != null")" = true ] \
     || { echo "Magento $magento with PHP $php is not in versions.json" >&2; exit 1; }
   advisories="$(matrix_value "$magento" '.accepted_advisories // [] | tojson')"
-  scd_on_start="$(matrix_value "$magento" '.scd_on_start // false')"
 
   echo "Checking $image"
   check "php -v shows PHP $php" "$image" "php -v | grep -q '^PHP ${php//./\\.}\\.'"
@@ -118,12 +115,8 @@ cmd_check() {
   check "no MyParcelNL psr-4 entry in composer.json" "$image" \
     'test "$(jq "[.autoload[\"psr-4\"] // {} | keys[] | select(test(\"MyParcelNL\"))] | length" composer.json)" = 0'
   check "generated code exists" "$image" 'test -d generated/code'
-  if [ "$scd_on_start" = true ]; then
-    echo "  SKIP  static content (scd_on_start in versions.json)"
-  else
-    check "static content for luma pl_PL and backend da_DK" "$image" \
-      'test -d pub/static/frontend/Magento/luma/pl_PL && test -d pub/static/adminhtml/Magento/backend/da_DK'
-  fi
+  check "static content for luma pl_PL and backend da_DK" "$image" \
+    'test -d pub/static/frontend/Magento/luma/pl_PL && test -d pub/static/adminhtml/Magento/backend/da_DK'
   check "no app/etc/env.php" "$image" 'test ! -e app/etc/env.php'
   check "no PayPal Braintree module is enabled" "$image" \
     '! bin/magento module:status | sed -n "/List of enabled modules/,/List of disabled modules/p" | grep -q "^PayPal_Braintree"'
@@ -490,14 +483,13 @@ plugin_mode_checks() {
   docker logs --tail 3 "$id"
   docker rm -f "$id" >/dev/null
 
-  COMPOSE_ENV=("${BASE_ENV[@]}" WITH_HYVA=1)
+  COMPOSE_ENV=("${BASE_ENV[@]}")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && log_has_since "$since" 'Hyvä add-on is not available yet' \
-    && package_version_is myparcelnl/magento "$release" && http_ok "$url/nl/"; then
-    pass "hyva hook"
+  if wait_ready "$since" 60 && package_version_is myparcelnl/magento "$release" && http_ok "$url/nl/"; then
+    pass "release after a bad branch"
   else
-    fail "hyva hook"
+    fail "release after a bad branch"
   fi
 }
 

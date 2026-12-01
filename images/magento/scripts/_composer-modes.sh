@@ -132,8 +132,3 @@ check_checkout_vendors() {
     fi
   done
 }
-
-apply_hyva_hook() {
-  [ "$WITH_HYVA" = 1 ] || return 0
-  log "WITH_HYVA=1: the Hyvä add-on is not available yet. Magento starts without Hyvä."
-}

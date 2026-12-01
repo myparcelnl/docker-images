@@ -158,7 +158,6 @@ Composer does not install a package that has a known security advisory. For each
 | `MAGENTO_MODE`                                                  | `production`                                      | `production` or `developer`                                                             |
 | `ADMIN_USER` / `ADMIN_PASSWORD`                                 | `admin` / `admin123`                              | Admin login that the install creates. The log hides a password that is not the default  |
 | `WITH_SEED`                                                     | `1`                                               | Run the seed module on the first install                                                |
-| `WITH_HYVA`                                                     | `0`                                               | Hook for the Hyvä add-on. Does nothing in the first version                             |
 | `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD`   | `db` / `3306` / `magento` / `magento` / `magento` | Database connection                                                                     |
 | `OPENSEARCH_HOST` / `OPENSEARCH_PORT`                           | `opensearch` / `9200`                             | Search engine                                                                           |
 | `OPENSEARCH_SCHEME` / `OPENSEARCH_USER` / `OPENSEARCH_PASSWORD` | `http` / (empty) / (empty)                        | For a managed OpenSearch with login                                                     |

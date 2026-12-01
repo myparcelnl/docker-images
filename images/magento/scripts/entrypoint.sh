@@ -9,7 +9,6 @@ set -euo pipefail
 : "${ADMIN_USER:=admin}"
 : "${ADMIN_PASSWORD:=admin123}"
 : "${WITH_SEED:=1}"
-: "${WITH_HYVA:=0}"
 : "${PLUGIN_VERSION:=}"
 : "${SDK_VERSION:=}"
 : "${PLUGIN_PATH:=}"
@@ -29,7 +28,7 @@ set -euo pipefail
 : "${MAGENTO_CRYPT_KEY:=}"
 : "${SMTP_HOST:=}"
 FULL_URL="${FULL_URL%/}"
-export BASE_URL FULL_URL MAGENTO_MODE WITH_SEED WITH_HYVA SMTP_HOST
+export BASE_URL FULL_URL MAGENTO_MODE WITH_SEED SMTP_HOST
 
 case "$MAGENTO_MODE" in
   production | developer) ;;
@@ -54,7 +53,6 @@ wait_for_mariadb
 wait_for_opensearch
 sync_code
 apply_plugin_modes
-apply_hyva_hook
 disable_seed_module
 
 if ! database_is_installed; then
