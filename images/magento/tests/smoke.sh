@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Smoke tests for the Magento image.
 #   smoke.sh build <magento> <php>   Build the image and check its contents.
-#   smoke.sh run <magento> <php>     Start the built image in tests/compose.yml and check the start sequence.
+#   smoke.sh check <magento> <php>   Check the contents of a built image (the checks of build, without the build).
+#   smoke.sh run <magento> <php> [--quick]
+#                                    Start the built image in tests/compose.yml and check the start sequence.
+#                                    --quick: only the checks that depend on the Magento or PHP version (install,
+#                                    seed, pages, admin, one restart). It skips the entrypoint edge cases and plugin modes.
 #                                    WEB_PORT (8080) sets the web port; SMOKE_KEEP=1 keeps the stack afterwards.
 #                                    PLUGIN_CHECKOUT: plugin checkout for the local checkout check (default: a fresh clone).
 #                                    Without vendor/, the smoke runs composer install in it.
@@ -76,7 +80,7 @@ EOF2
 
 cmd_build() {
   local magento="${1:?Usage: smoke.sh build <magento> <php>}" php="${2:?Usage: smoke.sh build <magento> <php>}"
-  local image="$IMAGE_NAME:$magento-php$php" advisories scd_on_start start compose_env
+  local image="$IMAGE_NAME:$magento-php$php" advisories scd_on_start start
 
   [ "$(matrix_value "$magento" ".php | index([\"$php\"]) != null")" = true ] \
     || { echo "Magento $magento with PHP $php is not in versions.json" >&2; exit 1; }
@@ -94,6 +98,18 @@ cmd_build() {
     "$IMAGE_DIR"
   add_version_labels "$image"
   echo "Build took $((SECONDS - start)) s"
+
+  cmd_check "$magento" "$php"
+}
+
+cmd_check() {
+  local magento="${1:?Usage: smoke.sh check <magento> <php>}" php="${2:?Usage: smoke.sh check <magento> <php>}"
+  local image="$IMAGE_NAME:$magento-php$php" advisories scd_on_start compose_env
+
+  [ "$(matrix_value "$magento" ".php | index([\"$php\"]) != null")" = true ] \
+    || { echo "Magento $magento with PHP $php is not in versions.json" >&2; exit 1; }
+  advisories="$(matrix_value "$magento" '.accepted_advisories // [] | tojson')"
+  scd_on_start="$(matrix_value "$magento" '.scd_on_start // false')"
 
   echo "Checking $image"
   check "php -v shows PHP $php" "$image" "php -v | grep -q '^PHP ${php//./\\.}\\.'"
@@ -488,7 +504,13 @@ plugin_mode_checks() {
 cmd_run() {
   local magento="${1:?Usage: smoke.sh run <magento> <php>}" php="${2:?Usage: smoke.sh run <magento> <php>}"
   local image="$IMAGE_NAME:$magento-php$php" port="${WEB_PORT:-8080}" since start id env_sum state
-  local with_seed="${WITH_SEED:-1}" orders=0
+  local with_seed="${WITH_SEED:-1}" orders=0 quick=0
+
+  case "${3:-}" in
+    '') ;;
+    --quick) quick=1 ;;
+    *) echo "Usage: smoke.sh run <magento> <php> [--quick]" >&2; exit 2 ;;
+  esac
 
   # Without the seed module there are no orders
   [ "$with_seed" = 1 ] && orders=200
@@ -552,6 +574,12 @@ cmd_run() {
     fail "restart keeps state"
   fi
   echo "  Restart took $((SECONDS - start)) s"
+
+  if [ "$quick" = 1 ]; then
+    echo "  SKIP  recreate, image update, FULL_URL, unfinished install, developer mode, search timeout and plugin modes (--quick)"
+    finish_run
+    return
+  fi
 
   stack down >/dev/null 2>&1
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -651,6 +679,10 @@ cmd_run() {
     echo "  SKIP  plugin mode checks (WITH_SEED=$with_seed)"
   fi
 
+  finish_run
+}
+
+finish_run() {
   if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"
     exit 1
@@ -660,7 +692,8 @@ cmd_run() {
 
 case "${1:-}" in
   build) shift; cmd_build "$@" ;;
+  check) shift; cmd_check "$@" ;;
   run) shift; cmd_run "$@" ;;
   labels) shift; version_labels "${1:?Usage: smoke.sh labels <image>}" ;;
-  *) echo "Usage: smoke.sh build|run <magento> <php> | smoke.sh labels <image>" >&2; exit 2 ;;
+  *) echo "Usage: smoke.sh build|check <magento> <php> | smoke.sh run <magento> <php> [--quick] | smoke.sh labels <image>" >&2; exit 2 ;;
 esac
