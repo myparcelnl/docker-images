@@ -27,7 +27,8 @@ add_version_labels() {
   echo "FROM $image" | docker build --quiet "${labels[@]}" --tag "$image" - >/dev/null
 }
 
-# Not `//`: it also replaces false. Fails when composer.json or the environment turns off the advisory block or the audit (Composer 2.10 "policy").
+# Not `//`: it also replaces false. Fails when composer.json turns off the advisory block or the audit (Composer 2.10
+# "policy"), or when COMPOSER_NO_AUDIT or COMPOSER_NO_SECURITY_BLOCKING is set.
 read -r -d '' COMPOSER_POLICY_ON <<'EOF2' || true
 [ -z "${COMPOSER_NO_AUDIT:-}" ] && [ -z "${COMPOSER_NO_SECURITY_BLOCKING:-}" ] && jq -e '
   def at(p): try getpath(p) catch null;
