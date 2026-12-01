@@ -101,10 +101,10 @@ RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
     composer require myparcelnl/magento-dev-seed:@dev
 
 # Writes app/etc/config.php and compiles for production mode. There is no database and no env.php.
-# Braintree: see scripts/build/braintree-modules.sh
+# The disabled modules: see scripts/build/disabled-modules.sh
 RUN bin/magento module:enable --all && \
-    braintree="$(/usr/local/lib/magento-scripts/build/braintree-modules.sh)" && \
-    bin/magento module:disable Magento_TwoFactorAuth Magento_AdminAdobeImsTwoFactorAuth ${braintree} && \
+    disabled="$(/usr/local/lib/magento-scripts/build/disabled-modules.sh)" && \
+    bin/magento module:disable ${disabled} && \
     bin/magento setup:di:compile && \
     # di:compile writes an env.php with only cache_types; each container must create its own on install
     rm app/etc/env.php
