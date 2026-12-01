@@ -18,7 +18,7 @@ class Fixtures
         $this->dir = $dir ?? __DIR__ . '/../fixtures';
     }
 
-    /** @return array<int, array{sku: string, name: string, weight_grams: int, price: float, hs_code: string, attributes: array<string, mixed>}> */
+    /** @return array<int, array{sku: string, name: string, description: string, weight_grams: int, price: float, hs_code: string, attributes: array<string, mixed>}> */
     public function products(): array
     {
         return $this->load('products');
