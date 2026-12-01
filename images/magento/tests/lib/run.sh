@@ -11,9 +11,10 @@ cmd_run() {
     --quick) quick=1 ;;
     *) echo "Usage: smoke.sh run <magento> <php> [--quick]" >&2; exit 2 ;;
   esac
+  require_pair "$magento" "$php"
 
   # Without the seed module there are no orders
-  [ "$with_seed" = 1 ] && orders=200
+  [ "$with_seed" = 1 ] && orders="$SEED_ORDERS"
 
   PROJECT="magento-smoke-$(tr -c 'a-z0-9' '-' <<<"$magento-$php" | sed 's/-*$//')"
   BASE_ENV=(IMAGE="$image" WEB_PORT="$port" FULL_URL="http://localhost:$port" WITH_SEED="$with_seed"

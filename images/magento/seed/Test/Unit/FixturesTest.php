@@ -63,7 +63,7 @@ it('covers every product attribute of the plugin', function () {
         ->and($used)->toBe(pluginProductAttributeCodes());
 });
 
-it('keeps the matrix below 10 rules', function () {
+it('has 9 rules in the delivery costs matrix', function () {
     expect(count((new Fixtures())->deliveryCosts()))->toBe(9);
 });
 
