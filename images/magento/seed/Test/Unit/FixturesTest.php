@@ -24,20 +24,25 @@ it('gives every product a 10-digit HS code', function () {
     }
 });
 
-it('names every product after its MyParcel settings', function () {
+it('names every product as a shop item with its MyParcel settings', function () {
     $products = (new Fixtures())->products();
     $names    = array_column($products, 'name');
 
     foreach ([
-        'Package 1kg age check off',
-        'Package 1kg age check on',
-        'Mailbox 10 fit 100gr',
-        'Mailbox fit off 100gr',
-        'Digital stamp 20gr',
-        'Package 4.5kg large format',
-        'Package 2kg excluded from parcel lockers',
+        'Paperback novel 1 kg (age check off)',
+        'Craft beer six-pack 1 kg (age check on)',
+        'Ballpoint pens 100 g (10 fit in a mailbox)',
+        'Sunglasses 100 g (does not fit in a mailbox)',
+        'Postcard 20 g (digital stamp)',
+        'Folding chair 4.5 kg (large format)',
+        'Laptop 2 kg (no parcel lockers)',
     ] as $name) {
         expect($names)->toContain($name);
+    }
+
+    foreach ($products as $product) {
+        expect($product['name'])->toMatch('/^\S.* \d+(\.\d+)? (g|kg) \(.+\)$/')
+            ->and($product['description'])->toStartWith('Test product for the MyParcel plugin. ');
     }
 
     expect(count($products))->toBeBetween(35, 45)

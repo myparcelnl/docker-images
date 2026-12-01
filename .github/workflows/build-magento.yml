@@ -93,6 +93,23 @@ jobs:
             echo "cache-bust=$(date -u +%F)"
           } >> "$GITHUB_OUTPUT"
 
+  # Unit tests of the seed module. They need no Magento install, so the PHP extensions of Magento are not checked.
+  seed-tests:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/myparcelnl/php-xd:8.3
+    defaults:
+      run:
+        working-directory: images/magento/seed
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 'Install dependencies'
+        run: composer install --no-interaction --no-progress --prefer-dist --ignore-platform-req=ext-*
+
+      - name: 'Run tests'
+        run: vendor/bin/pest
+
   # One job per pair and platform, on a native runner. It pushes the image by digest, without a tag.
   build:
     name: 'build (${{ matrix.magento }}, ${{ matrix.php }}, ${{ matrix.arch }})'
@@ -392,6 +409,7 @@ jobs:
   notify-on-failure:
     needs:
       - prepare
+      - seed-tests
       - build
       - merge
       - smoke

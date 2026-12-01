@@ -108,6 +108,8 @@ class CreateProducts implements DataPatchInterface
             $product = $this->productFactory->create();
             $product->setSku($fixture['sku'])
                 ->setName($fixture['name'])
+                ->setDescription($fixture['description'])
+                ->setShortDescription($fixture['description'])
                 ->setTypeId(Type::TYPE_SIMPLE)
                 ->setAttributeSetId($attributeSetId)
                 ->setPrice($fixture['price'])

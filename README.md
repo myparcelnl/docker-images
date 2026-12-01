@@ -119,6 +119,8 @@ images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
 images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 ```
 
+CI also runs the unit tests of the seed module. On your machine: `composer install --ignore-platform-req=ext-*` and `vendor/bin/pest` in `images/magento/seed`.
+
 ### Versions
 
 `images/magento/versions.json` holds the matrix. CI reads it. MariaDB and OpenSearch are the versions that the shop uses with that Magento version.
