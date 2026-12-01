@@ -88,6 +88,9 @@ cmd_check() {
   check "Composer audit and advisory blocking are on" "$image" "$COMPOSER_POLICY_ON"
   check "no repo.magento.com in auth.json or composer.json" "$image" \
     '! grep -qri "repo.magento.com" auth.json composer.json 2>/dev/null'
+  # Without a mail server, msmtp must fail on the connection, not on its own options
+  check "magento-sendmail passes valid options to msmtp" "$image" \
+    'printf "To: a@example.com\nSubject: x\n\nx\n" | SMTP_HOST=127.0.0.1 magento-sendmail -t 2>&1 | grep -q "cannot connect to 127.0.0.1"'
   if docker image inspect --format '{{ index .Config.Labels "nl.myparcel.plugin.version" }} {{ index .Config.Labels "nl.myparcel.sdk.version" }}' "$image" \
     | grep -qE '^[0-9][^ ]* [0-9][^ ]*$'; then
     pass "plugin and SDK version labels"

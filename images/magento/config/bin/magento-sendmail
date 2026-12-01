@@ -1,8 +1,9 @@
 #!/bin/sh
-# PHP sendmail_path. Sends to $SMTP_HOST:1025 (for example mailhog). Without SMTP_HOST the mail is discarded.
+# PHP sendmail_path. Sends to $SMTP_HOST:1025 (for example mailpit). Without SMTP_HOST the mail is discarded.
 if [ -z "${SMTP_HOST:-}" ]; then
   cat >/dev/null
   exit 0
 fi
 
-exec msmtp --host="$SMTP_HOST" --port=1025 --auth=off --tls=off --from=magento@example.com --read-envelope-from --read-recipients "$@"
+# Not --read-envelope-from: msmtp refuses it together with --from. The From header of the mail stays as Magento wrote it.
+exec msmtp --host="$SMTP_HOST" --port=1025 --auth=off --tls=off --from=magento@example.com --read-recipients "$@"
