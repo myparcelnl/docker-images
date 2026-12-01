@@ -1,5 +1,7 @@
+# Used by build-php-xd.yml, build-wordpress.yml and build-magento.yml. After a change, start each of them with a
+# manual run on your branch: no check runs them before the weekly build on main.
 name: 'Build and push'
-description: 'Builds and pushes an image. Log in to the re'
+description: 'Builds and pushes an image. Log in to the registry first.'
 
 inputs:
   image:
@@ -86,9 +88,9 @@ outputs:
 runs:
   using: composite
   steps:
-    # Only a multi-platform build needs emulation
+    # Emulation is only needed for a platform that is not the runner's own
     - uses: docker/setup-qemu-action@v4
-      if: contains(inputs.platforms, ',')
+      if: inputs.platforms != format('linux/{0}', runner.arch == 'ARM64' && 'arm64' || 'amd64')
 
     - uses: docker/setup-buildx-action@v4
 
