@@ -16,21 +16,15 @@ use Magento\Store\Model\StoreFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Website;
 use Magento\Store\Model\WebsiteFactory;
+use MyParcelNL\DevSeed\Model\Fixtures;
 
 /**
- * Creates the websites nl, be and it with their store groups and store views.
- * The default website, group and store view of the install become nl. All groups share the default
+ * Creates the websites of fixtures/websites.json (nl, be, it) with their store groups and store views.
+ * The default website, group and store view of the install become the first website. All groups share the default
  * root category. Base URLs stay on default scope: web/url/use_store puts the store code in the path.
  */
 class CreateWebsites implements DataPatchInterface
 {
-    /** Website code => name, store view code => name. The first store view is the default of the website. */
-    public const WEBSITES = [
-        'nl' => ['name' => 'Nederland', 'stores' => ['nl' => 'Nederlands']],
-        'be' => ['name' => 'België', 'stores' => ['be_nl' => 'Nederlands', 'be_fr' => 'Français']],
-        'it' => ['name' => 'Italia', 'stores' => ['it' => 'Italiano']],
-    ];
-
     public function __construct(
         private readonly WebsiteFactory $websiteFactory,
         private readonly WebsiteResource $websiteResource,
@@ -39,7 +33,8 @@ class CreateWebsites implements DataPatchInterface
         private readonly StoreFactory $storeFactory,
         private readonly StoreResource $storeResource,
         private readonly StoreManagerInterface $storeManager,
-        private readonly WriterInterface $configWriter
+        private readonly WriterInterface $configWriter,
+        private readonly Fixtures $fixtures
     ) {
     }
 
@@ -55,16 +50,18 @@ class CreateWebsites implements DataPatchInterface
 
     public function apply(): self
     {
-        $this->renameInstallScope();
+        $websites = $this->fixtures->websites();
+        $this->renameInstallScope($websites[0]['code'], $websites[0]['stores'][0]['code']);
 
-        $rootCategoryId = (int) $this->loadGroup('nl')->getRootCategoryId();
+        $rootCategoryId = (int) $this->loadGroup($websites[0]['code'])->getRootCategoryId();
         if (! $rootCategoryId) {
             throw new \RuntimeException('The default store group of the install has no root category');
         }
         $sortOrder = 0;
 
-        foreach (self::WEBSITES as $websiteCode => $definition) {
-            $website = $this->loadWebsite($websiteCode);
+        foreach ($websites as $definition) {
+            $websiteCode = $definition['code'];
+            $website     = $this->loadWebsite($websiteCode);
             $website->setCode($websiteCode)->setName($definition['name'])->setSortOrder($sortOrder++);
             $this->websiteResource->save($website);
 
@@ -77,10 +74,10 @@ class CreateWebsites implements DataPatchInterface
 
             $storeIds = [];
             $storeSortOrder = 0;
-            foreach ($definition['stores'] as $storeCode => $storeName) {
-                $store = $this->loadStore($storeCode);
-                $store->setCode($storeCode)
-                    ->setName($storeName)
+            foreach ($definition['stores'] as $storeDefinition) {
+                $store = $this->loadStore($storeDefinition['code']);
+                $store->setCode($storeDefinition['code'])
+                    ->setName($storeDefinition['name'])
                     ->setWebsiteId($website->getId())
                     ->setGroupId($group->getId())
                     ->setSortOrder($storeSortOrder++)
@@ -101,27 +98,27 @@ class CreateWebsites implements DataPatchInterface
         return $this;
     }
 
-    /** setup:install creates base / main_website_store / default; they become the nl scope. */
-    private function renameInstallScope(): void
+    /** setup:install creates base / main_website_store / default; they become the first website of the fixture. */
+    private function renameInstallScope(string $websiteCode, string $storeCode): void
     {
         $website = $this->websiteFactory->create();
         $this->websiteResource->load($website, 'base', 'code');
         if ($website->getId()) {
-            $website->setCode('nl');
+            $website->setCode($websiteCode);
             $this->websiteResource->save($website);
         }
 
         $group = $this->groupFactory->create();
         $this->groupResource->load($group, 'main_website_store', 'code');
         if ($group->getId()) {
-            $group->setCode('nl');
+            $group->setCode($websiteCode);
             $this->groupResource->save($group);
         }
 
         $store = $this->storeFactory->create();
         $this->storeResource->load($store, 'default', 'code');
         if ($store->getId()) {
-            $store->setCode('nl');
+            $store->setCode($storeCode);
             $this->storeResource->save($store);
         }
     }

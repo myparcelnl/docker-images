@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use MyParcelNL\DevSeed\Model\DeliveryOptionsFactory;
 use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Model\OrderPlanner;
 
 /** The myparcel_* product attribute codes the installed plugin adds in its UpgradeData. */
 function pluginProductAttributeCodes(): array
@@ -63,4 +65,27 @@ it('covers every product attribute of the plugin', function () {
 
 it('keeps the matrix below 10 rules', function () {
     expect(count((new Fixtures())->deliveryCosts()))->toBe(9);
+});
+
+it('defines the websites nl, be and it with their store views', function () {
+    $websites = (new Fixtures())->websites();
+
+    expect(array_column($websites, 'code'))->toBe(['nl', 'be', 'it'])
+        ->and(array_map(fn (array $website) => array_column($website['stores'], 'code'), $websites))
+        ->toBe([['nl'], ['be_nl', 'be_fr'], ['it']]);
+});
+
+it('only plans orders for store views of the websites fixture', function () {
+    $stores = [];
+    foreach ((new Fixtures())->websites() as $website) {
+        $stores = array_merge($stores, $website['stores']);
+    }
+    $codes = array_column($stores, 'code');
+
+    expect(array_column($stores, 'order_weight'))->each->toBeGreaterThan(0);
+
+    $planner = new OrderPlanner(new Fixtures(), new DeliveryOptionsFactory(), strtotime('2026-11-24 12:00:00 UTC'));
+    foreach ($planner->plan(200) as $spec) {
+        expect($spec['store_code'])->toBeIn($codes);
+    }
 });

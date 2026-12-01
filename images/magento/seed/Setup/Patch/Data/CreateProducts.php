@@ -24,6 +24,7 @@ use Magento\Store\Api\GroupRepositoryInterface;
 use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
+use Magento\Tax\Helper\Data as TaxHelper;
 use MyParcelNL\DevSeed\Model\Fixtures;
 use Psr\Log\LoggerInterface;
 
@@ -90,14 +91,15 @@ class CreateProducts implements DataPatchInterface
         // Attribute values go to the admin scope (store 0), not to the default store view
         $this->storeManager->setCurrentStore(Store::ADMIN_CODE);
 
-        $websiteIds = [];
-        foreach (array_keys(CreateWebsites::WEBSITES) as $code) {
+        $websiteCodes = array_column($this->fixtures->websites(), 'code');
+        $websiteIds   = [];
+        foreach ($websiteCodes as $code) {
             $websiteIds[] = (int) $this->websiteRepository->get($code)->getId();
         }
 
-        $categoryId     = $this->categoryId();
+        $categoryId     = $this->categoryId($websiteCodes[0]);
         $attributeSetId = (int) $this->eavConfig->getEntityType(Product::ENTITY)->getDefaultAttributeSetId();
-        $taxClassId     = (int) $this->scopeConfig->getValue('tax/classes/default_product_tax_class');
+        $taxClassId     = (int) $this->scopeConfig->getValue(TaxHelper::CONFIG_DEFAULT_PRODUCT_TAX_CLASS);
         $exists         = $this->attributeExists(...);
 
         foreach ($this->fixtures->products() as $fixture) {
@@ -157,9 +159,9 @@ class CreateProducts implements DataPatchInterface
     }
 
     /** One category below the root category of the seed websites, shown in the menu. */
-    private function categoryId(): int
+    private function categoryId(string $websiteCode): int
     {
-        $website  = $this->websiteRepository->get('nl');
+        $website  = $this->websiteRepository->get($websiteCode);
         $parentId = (int) $this->groupRepository->get($website->getDefaultGroupId())->getRootCategoryId();
 
         $existing = $this->categoryCollectionFactory->create()

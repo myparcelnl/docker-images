@@ -1,0 +1,34 @@
+[
+  {
+    "code": "nl",
+    "name": "Nederland",
+    "country": "NL",
+    "locale": "nl_NL",
+    "vat": 21.0,
+    "stores": [{"code": "nl", "name": "Nederlands", "order_weight": 40}]
+  },
+  {
+    "code": "be",
+    "name": "België",
+    "country": "BE",
+    "locale": "nl_NL",
+    "vat": 21.0,
+    "stores": [
+      {"code": "be_nl", "name": "Nederlands", "order_weight": 20},
+      {
+        "code": "be_fr",
+        "name": "Français",
+        "locale": "fr_FR",
+        "order_weight": 15
+      }
+    ]
+  },
+  {
+    "code": "it",
+    "name": "Italia",
+    "country": "IT",
+    "locale": "it_IT",
+    "vat": 22.0,
+    "stores": [{"code": "it", "name": "Italiano", "order_weight": 25}]
+  }
+]

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MyParcelNL\DevSeed\Model;
 
 /**
- * Reads the JSON fixtures of the seed (products, addresses, customers, delivery costs matrix).
+ * Reads the JSON fixtures of the seed (websites, products, addresses, customers, delivery costs matrix).
  * Plain arrays, no Magento dependency, so unit tests run on the host.
  */
 class Fixtures
@@ -16,6 +16,18 @@ class Fixtures
     public function __construct(?string $dir = null)
     {
         $this->dir = $dir ?? __DIR__ . '/../fixtures';
+    }
+
+    /**
+     * The first website is the default of the install; the first store view is the default of its website.
+     * A store view locale is set only where it differs from its website.
+     *
+     * @return array<int, array{code: string, name: string, country: string, locale: string, vat: float,
+     *     stores: array<int, array{code: string, name: string, locale?: string, order_weight: int}>}>
+     */
+    public function websites(): array
+    {
+        return $this->load('websites');
     }
 
     /** @return array<int, array{sku: string, name: string, description: string, weight_grams: int, price: float, hs_code: string, attributes: array<string, mixed>}> */

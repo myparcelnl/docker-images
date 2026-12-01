@@ -20,6 +20,8 @@ use Magento\Sales\Api\ShipOrderInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Store\Model\App\Emulation;
 use Magento\Store\Model\ScopeInterface;
+use MyParcelNL\Magento\Model\Carrier\Carrier;
+use MyParcelNL\Magento\Service\Config;
 
 /**
  * Places one planned order (see OrderPlanner) through Magento's quote and order services, as a checkout does.
@@ -29,7 +31,7 @@ use Magento\Store\Model\ScopeInterface;
 class OrderCreator
 {
     private const METHODS = [
-        'myparcel'     => 'myparcel_myparcel',
+        'myparcel'     => Carrier::CODE . '_' . Carrier::CODE,
         'flatrate'     => 'flatrate_flatrate',
         'freeshipping' => 'freeshipping_freeshipping',
     ];
@@ -121,7 +123,7 @@ class OrderCreator
         $quote->getShippingAddress()->addData($address + ['same_as_billing' => 1]);
 
         if ($spec['delivery_options'] !== null) {
-            $quote->setData('myparcel_delivery_options', json_encode($spec['delivery_options'], JSON_THROW_ON_ERROR));
+            $quote->setData(Config::FIELD_DELIVERY_OPTIONS, json_encode($spec['delivery_options'], JSON_THROW_ON_ERROR));
         }
 
         $this->selectShippingMethod($quote, self::METHODS[$spec['shipping']], $storeId);
@@ -154,11 +156,15 @@ class OrderCreator
         // the MyParcel carrier returned no rate: use the configured shipping cost
         $rate = $this->rateFactory->create()
             ->setCode($method)
-            ->setCarrier('myparcel')
+            ->setCarrier(Carrier::CODE)
             ->setCarrierTitle('MyParcel')
-            ->setMethod('myparcel')
+            ->setMethod(Carrier::CODE)
             ->setMethodTitle('MyParcel')
-            ->setPrice((float) $this->scopeConfig->getValue('carriers/myparcel/shipping_cost', ScopeInterface::SCOPE_STORE, $storeId));
+            ->setPrice((float) $this->scopeConfig->getValue(
+                Config::XML_PATH_MAGENTO_CARRIER . 'shipping_cost',
+                ScopeInterface::SCOPE_STORE,
+                $storeId
+            ));
         $shipping->addShippingRate($rate)->setCollectShippingRates(false);
         $this->fallbackRates++;
     }
