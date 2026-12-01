@@ -108,7 +108,7 @@ A manual run can build fewer pairs. Set the input `magento` (a version such as `
 
 The `buildcache-<magento>-php<php>-<arch>` tags are the build cache of CI. Do not use them as images. Only a run on `main` writes them; a run on a branch reads them. The GHCR clean-up removes a cache tag after three weeks without a write, for example when its pair left `versions.json`.
 
-To build and test an image on your machine:
+To build an image on your machine, set `MAGENTO_VERSION` and `MAGENTO_PHP_VERSION` in `.env` and run `docker compose build magento`. The Dockerfile reads the accepted advisories of that version from `versions.json`. To build and test it:
 
 ```bash
 images/magento/tests/smoke.sh build 2.4.8-p5 8.3
@@ -118,6 +118,8 @@ images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
 # The image checks of build, for an image that you pulled
 images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 ```
+
+`smoke.sh` loads the helpers from `tests/lib/` and the checks per task from `tests/checks/`. Put a new check in the file of its task.
 
 CI also runs the unit tests of the seed module. On your machine: `composer install --ignore-platform-req=ext-*` and `vendor/bin/pest` in `images/magento/seed`.
 
