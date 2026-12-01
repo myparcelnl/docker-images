@@ -84,11 +84,12 @@ log_has_since() {
   grep -q "$2" <<<"$(php_logs_since "$1")"
 }
 
-# Waits up to 180 s until the php container stopped. Prints its exit code.
+# Waits until a container stopped, at most the given seconds (180). Prints "<status> <exit code>".
+# Without a container id it waits for the php container of the stack.
 wait_exit() {
-  local id start=$SECONDS
-  id="$(stack ps -a -q php)"
-  while [ "$(docker inspect -f '{{.State.Status}}' "$id")" != exited ] && [ $((SECONDS - start)) -lt 180 ]; do
+  local id="${1:-}" timeout="${2:-180}" start=$SECONDS
+  [ -n "$id" ] || id="$(stack ps -a -q php)"
+  while [ "$(docker inspect -f '{{.State.Status}}' "$id")" != exited ] && [ $((SECONDS - start)) -lt "$timeout" ]; do
     sleep 3
   done
   docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$id"

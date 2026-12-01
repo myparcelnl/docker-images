@@ -3,7 +3,7 @@
 
 cmd_run() {
   local magento="${1:?Usage: smoke.sh run <magento> <php>}" php="${2:?Usage: smoke.sh run <magento> <php>}"
-  local image="$IMAGE_NAME:$magento-php$php" port="${WEB_PORT:-8080}" since start id env_sum state
+  local image="$IMAGE_NAME:$magento-php$php" port="${WEB_PORT:-8080}" since start
   local with_seed="${WITH_SEED:-1}" orders=0 quick=0
 
   case "${3:-}" in
