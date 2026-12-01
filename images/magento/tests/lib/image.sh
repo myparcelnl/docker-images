@@ -44,8 +44,7 @@ cmd_build() {
   local magento="${1:?Usage: smoke.sh build <magento> <php>}" php="${2:?Usage: smoke.sh build <magento> <php>}"
   local image="$IMAGE_NAME:$magento-php$php" start
 
-  [ "$(matrix_value "$magento" ".php | index([\"$php\"]) != null")" = true ] \
-    || { echo "Magento $magento with PHP $php is not in versions.json" >&2; exit 1; }
+  require_pair "$magento" "$php"
   echo "Building $image"
   start=$SECONDS
   docker build \
@@ -63,8 +62,7 @@ cmd_check() {
   local magento="${1:?Usage: smoke.sh check <magento> <php>}" php="${2:?Usage: smoke.sh check <magento> <php>}"
   local image="$IMAGE_NAME:$magento-php$php" advisories compose_env
 
-  [ "$(matrix_value "$magento" ".php | index([\"$php\"]) != null")" = true ] \
-    || { echo "Magento $magento with PHP $php is not in versions.json" >&2; exit 1; }
+  require_pair "$magento" "$php"
   advisories="$(matrix_value "$magento" '.accepted_advisories // [] | tojson')"
 
   echo "Checking $image"
@@ -108,9 +106,5 @@ cmd_check() {
   docker image inspect --format 'Labels: {{ json .Config.Labels }}' "$image"
   docker image ls --format 'Size: {{ .Size }}' "$image"
 
-  if [ "$failures" -gt 0 ]; then
-    echo "$failures check(s) failed"
-    exit 1
-  fi
-  echo "All checks passed"
+  finish_run
 }

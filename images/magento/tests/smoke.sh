@@ -23,12 +23,19 @@ TESTS_DIR="$IMAGE_DIR/tests"
 # SMOKE_TMP, SINCE_FIRST_START and FIRST_START_TIME; the stack helpers and the check files read them.
 failures=0
 
+# shellcheck source=lib/common.sh
 . "$TESTS_DIR/lib/common.sh"
+# shellcheck source=lib/image.sh
 . "$TESTS_DIR/lib/image.sh"
+# shellcheck source=lib/stack.sh
 . "$TESTS_DIR/lib/stack.sh"
+# shellcheck source=checks/seed.sh
 . "$TESTS_DIR/checks/seed.sh"
+# shellcheck source=checks/lifecycle.sh
 . "$TESTS_DIR/checks/lifecycle.sh"
+# shellcheck source=checks/plugin-modes.sh
 . "$TESTS_DIR/checks/plugin-modes.sh"
+# shellcheck source=lib/run.sh
 . "$TESTS_DIR/lib/run.sh"
 
 case "${1:-}" in

@@ -15,6 +15,12 @@ check() {
   if in_image "$image" "$snippet" >/dev/null 2>&1; then pass "$name"; else fail "$name"; fi
 }
 
+# Stops when versions.json has no entry for this Magento and PHP version.
+require_pair() {
+  [ "$(matrix_value "$1" ".php | index([\"$2\"]) != null")" = true ] \
+    || { echo "Magento $1 with PHP $2 is not in versions.json" >&2; exit 1; }
+}
+
 # Prints a field of the versions.json entry for a Magento version.
 matrix_value() {
   jq -r --arg m "$1" ".[] | select(.magento == \$m) | $2" "$VERSIONS_FILE"

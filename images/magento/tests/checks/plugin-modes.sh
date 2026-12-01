@@ -80,10 +80,7 @@ plugin_mode_checks() {
   stack stop php >/dev/null 2>&1
   start=$SECONDS
   id="$(stack run -d --no-deps php)"
-  while [ "$(docker inspect -f '{{.State.Status}}' "$id")" != exited ] && [ $((SECONDS - start)) -lt 600 ]; do
-    sleep 5
-  done
-  state="$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$id")"
+  state="$(wait_exit "$id" 600)"
   if [ "${state% *}" = exited ] && [ "$state" != "exited 0" ] \
     && grep -q '/var/www/html/plugins/custom/vendor is not empty' <<<"$(docker logs "$id" 2>&1)"; then
     pass "custom checkout path without a vendor/ tmpfs stops the start"
@@ -128,10 +125,7 @@ plugin_mode_checks() {
   stack stop php >/dev/null 2>&1
   start=$SECONDS
   id="$(stack run -d --no-deps -e PLUGIN_VERSION=dev-does-not-exist php)"
-  while [ "$(docker inspect -f '{{.State.Status}}' "$id")" != exited ] && [ $((SECONDS - start)) -lt 300 ]; do
-    sleep 5
-  done
-  state="$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$id")"
+  state="$(wait_exit "$id" 300)"
   if [ "${state% *}" = exited ] && [ "$state" != "exited 0" ] \
     && grep -q 'Composer could not install myparcelnl/magento:dev-does-not-exist' <<<"$(docker logs "$id" 2>&1)"; then
     pass "bad branch fails"

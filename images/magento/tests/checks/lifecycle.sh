@@ -81,11 +81,8 @@ lifecycle_checks() {
 
   start=$SECONDS
   id="$(stack run -d --no-deps -e OPENSEARCH_HOST=does-not-exist php)"
-  while [ "$(docker inspect -f '{{.State.Status}}' "$id")" != exited ] && [ $((SECONDS - start)) -lt 300 ]; do
-    sleep 5
-  done
-  if [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$id")" != "exited 0" ] \
-    && [ "$(docker inspect -f '{{.State.Status}}' "$id")" = exited ] \
+  state="$(wait_exit "$id" 300)"
+  if [ "${state% *}" = exited ] && [ "$state" != "exited 0" ] \
     && grep -q OpenSearch <<<"$(docker logs "$id" 2>&1)" \
     && grep -q memory <<<"$(docker logs "$id" 2>&1)"; then
     pass "search timeout stops the start"
