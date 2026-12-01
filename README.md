@@ -132,8 +132,8 @@ images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 
 > [!WARNING]
 > Adobe does not support Magento 2.4.6 since 2026-08-11. The image keeps 2.4.6 only because merchants still run it.
->
-> The 2.4.6-p15 build fails in `setup:di:compile` until a plugin release contains myparcelnl/magento PR #1050 (INT-2362). `"allow_failure": true` in `versions.json` keeps CI green until then. Remove the flag after that release.
+
+`"allow_failure": true` on a version in `versions.json` lets the builds and smoke tests of that version fail without failing the run. Its tags then stay on the previous image.
 
 ### Accepted security advisories
 
@@ -145,10 +145,6 @@ Composer does not install a package that has a known security advisory. For each
 | PKSA-kbc7-dq62-pt7d | spomky-labs/otphp | high       | 2.4.6-p15            | Only `Magento_TwoFactorAuth` uses this package, and the image disables that module. Magento 2.4.6 requires `^10.0`, which has no fix. | 2026-11-24 |
 | PKSA-qv5y-crcz-9nxw | spomky-labs/otphp | medium     | 2.4.6-p15            | Same as PKSA-kbc7-dq62-pt7d.                                                                                                          | 2026-11-24 |
 | PKSA-t85t-2sdq-9qvz | spomky-labs/otphp | none given | 2.4.6-p15            | Same as PKSA-kbc7-dq62-pt7d.                                                                                                          | 2026-11-24 |
-
-### Temporary plugin patch
-
-Plugin 5.11.0 fails `setup:di:compile` on PHP 8.4 and 8.5, because it has implicitly nullable parameters. The build applies the diff of myparcelnl/magento PR #1015 (`patches/plugin-php84-nullable.patch`) to the plugin on all images. The plugin label then ends in `+php84-patch`. When a plugin release contains the fix, the build log tells you to remove the patch. When the patch does not apply anymore, the build fails. The patch does not apply to a branch or a local checkout: on PHP 8.4 and 8.5, use a branch that contains PR #1015.
 
 ### Environment variables
 
