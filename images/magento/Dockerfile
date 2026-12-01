@@ -38,10 +38,9 @@ COPY config/php/conf.d/ ${PHP_INI_DIR}/conf.d/
 COPY config/php-fpm/    /usr/local/etc/php-fpm.d/
 COPY config/bin/        /usr/local/bin/
 COPY scripts/build/     /usr/local/lib/magento-scripts/build/
-COPY patches/           /usr/local/lib/magento-patches/
 
-RUN mkdir -p /opt/magento /var/www/html /usr/local/share/magento-image && \
-    chown www-data:www-data /opt/magento /var/www /var/www/html /usr/local/share/magento-image && \
+RUN mkdir -p /opt/magento /var/www/html && \
+    chown www-data:www-data /opt/magento /var/www /var/www/html && \
     # The official image makes it world-writable (1777)
     chmod 755 /var/www/html
 
@@ -88,8 +87,6 @@ RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
 
 RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
     composer require myparcelnl/magento && \
-    # Temporary until a plugin release has PR #1015 (PHP 8.4 nullable types)
-    /usr/local/lib/magento-scripts/build/patch-plugin.sh && \
     # Community language packs (Magento Community Engineering, Crowdin) for the plugin locales; en_US is in core
     packs="$(/usr/local/lib/magento-scripts/build/locales.sh | grep -vx en_US | tr 'A-Z' 'a-z' | sed 's#^#community-engineering/language-#')" && \
     composer require ${packs}

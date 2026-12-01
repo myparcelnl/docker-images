@@ -45,7 +45,7 @@ version_labels() {
   local image="$1" versions plugin sdk
 
   versions="$(in_image "$image" 'composer show --format=json myparcelnl/magento | jq -r .versions[0]; composer show --format=json myparcelnl/sdk | jq -r .versions[0]')"
-  plugin="$(sed -n 1p <<<"$versions")$(in_image "$image" 'cat /usr/local/share/magento-image/plugin-version-suffix')"
+  plugin="$(sed -n 1p <<<"$versions")"
   sdk="$(sed -n 2p <<<"$versions")"
   if [ -z "$plugin" ] || [ -z "$sdk" ]; then
     echo "Cannot read the plugin and SDK versions of $image" >&2
