@@ -57,8 +57,6 @@ jobs:
             minor: ($v.magento | sub("-p[0-9]+$"; "")),
             mariadb: $v.mariadb,
             opensearch: $v.opensearch,
-            # build-push-action reads build-args as CSV: a field with quotes must be quoted, with "" for each quote
-            advisories_arg: ("\"ACCEPTED_ADVISORIES=" + ($v.accepted_advisories // [] | tojson | gsub("\""; "\"\"")) + "\""),
             allow_failure: ($v.allow_failure // false)
           }]' images/magento/versions.json)
 
@@ -153,7 +151,6 @@ jobs:
           build-args: |
             PHP_VERSION=${{ matrix.php }}
             MAGENTO_VERSION=${{ matrix.magento }}
-            ${{ matrix.advisories_arg }}
             CACHE_BUST=${{ needs.prepare.outputs.cache-bust }}
 
       # A Dockerfile cannot set a label from a RUN result. This second build adds the installed plugin and SDK

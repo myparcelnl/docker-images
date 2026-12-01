@@ -51,8 +51,6 @@ FROM base AS magento
 
 ARG PHP_VERSION
 ARG MAGENTO_VERSION="2.4.8-p5"
-# JSON list of advisory IDs from versions.json that Composer may install anyway
-ARG ACCEPTED_ADVISORIES="[]"
 
 ENV COMPOSER_HOME=/var/www/.composer \
     COMPOSER_CACHE_DIR=/tmp/.cache/composer \
@@ -66,17 +64,22 @@ USER www-data
 # weekly build gets the new plugin release and the dependency fixes.
 ARG CACHE_BUST=""
 
+# The accepted advisories of MAGENTO_VERSION, so that a plain docker build needs no other build argument
+COPY versions.json /tmp/versions.json
+
 # The cache mount keeps the Composer cache out of the image layers.
 # The accepted advisories go to the global config for create-project, then to the project's composer.json.
 RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
+    advisories="$(jq -ce --arg v "$MAGENTO_VERSION" 'first(.[] | select(.magento == $v)) | .accepted_advisories // []' /tmp/versions.json)" \
+      || { echo "Magento $MAGENTO_VERSION is not in versions.json" >&2; exit 1; } && \
     mkdir -p "$COMPOSER_HOME" && \
-    jq -n --argjson ids "$ACCEPTED_ADVISORIES" '{config: {policy: {advisories: {"ignore-id": $ids}}}}' \
+    jq -n --argjson ids "$advisories" '{config: {policy: {advisories: {"ignore-id": $ids}}}}' \
       > "$COMPOSER_HOME/config.json" && \
     composer create-project --repository-url=https://mirror.mage-os.org/ \
       "magento/project-community-edition:${MAGENTO_VERSION}" . && \
     rm "$COMPOSER_HOME/config.json" && \
     # Drop repo.magento.com: it needs keys
-    jq --argjson ids "$ACCEPTED_ADVISORIES" \
+    jq --argjson ids "$advisories" \
       'del(.repositories) | if ($ids | length) > 0 then .config.policy.advisories["ignore-id"] = $ids else . end' \
       composer.json > composer.json.new && \
     mv composer.json.new composer.json && \
