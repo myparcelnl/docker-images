@@ -32,7 +32,7 @@ Every image uses the same base, so switching PHP versions only means switching t
 
 The images are rebuilt every week. PHP versions that are end of life (7.4, 8.0, 8.1) only get the security fixes that the PPA backports.
 
-The `wordpress` images in this repo follow every successful `php-xd` build through a `workflow_run` trigger in their workflow; a new image that builds on `php-xd` needs the same trigger. Every Monday `cleanup-ghcr.yml` deletes the untagged versions and the tags no workflow builds anymore from the `php-xd`, `wordpress` and `magento` packages. Images built outside this repo (for example in `docker-shopware` and `pdk`) only pick up a new `php-xd` when you build them with `docker compose build --pull`.
+The `wordpress` images in this repo follow every successful `php-xd` build through a `workflow_run` trigger in their workflow; a new image that builds on `php-xd` needs the same trigger. Every Monday `cleanup-ghcr.yml` deletes the untagged versions and the tags no workflow builds anymore from the `php-xd` and `wordpress` packages. For `magento` it deletes run tags, branch tags, old build caches and untagged versions; the tag of a Magento version that left `versions.json` stays. Images built outside this repo (for example in `docker-shopware` and `pdk`) only pick up a new `php-xd` when you build them with `docker compose build --pull`.
 
 Before October 2026 the images were Alpine based. The `<version>-alpine<alpine version>`, `<version>-fpm-alpine` and `<version>-cli-alpine` tags are not rebuilt anymore and do not get security fixes. A Dockerfile that builds on `php-xd` and uses `apk`, `docker-php-ext-install` or `pecl` needs the `apt-get` commands below instead.
 
@@ -98,7 +98,7 @@ Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first install ne
 - `ghcr.io/myparcelnl/magento:<minor>-php<php>`, for example `2.4.8-php8.3`. This tag moves to the new patch release when `versions.json` gets it.
 - A run on a branch pushes only `<branch>-<magento>-php<php>`, for example `feat-magento-image-2.4.8-p5-php8.3`. It does not change the two tags above.
 
-`build-magento.yml` builds the images every Monday, after a change in `images/magento` and when you start it manually. Each build installs the latest plugin release. The labels `nl.myparcel.plugin.version` and `nl.myparcel.sdk.version` show the installed versions. Each platform builds on its own runner (`linux/amd64` on `ubuntu-24.04`, `linux/arm64` on `ubuntu-24.04-arm`). A merge job then puts the two platform images in one multi-platform image. When the two platform builds installed different plugin or SDK versions, the merge fails.
+`build-magento.yml` builds the images every Monday, at 18:00 UTC on a day with a change in `images/magento` on `main` (`schedule.yml` and `schedule-trigger.yml`), and when you start it manually. Each build installs the latest plugin release. The labels `nl.myparcel.plugin.version` and `nl.myparcel.sdk.version` show the installed versions. Each platform builds on its own runner (`linux/amd64` on `ubuntu-24.04`, `linux/arm64` on `ubuntu-24.04-arm`). A merge job then puts the two platform images in one multi-platform image. When the two platform builds installed different plugin or SDK versions, the merge fails.
 
 After the build, CI checks each image with `tests/smoke.sh check` and starts it with `tests/smoke.sh run`. Only 2.4.8-p5 with PHP 8.3 gets the full smoke test, and one more run with `WITH_SEED=0`. The other pairs get `run --quick`: install, seed data, store pages, admin, production mode, disabled modules and one restart. The entrypoint edge cases (recreate, image update, new `FULL_URL`, unfinished install, developer mode, search timeout) and the plugin modes do not depend on the Magento version, so the quick mode skips them. Each pair also gets `run --quick` on an arm64 runner (`ubuntu-24.04-arm`), because each platform image is its own build.
 
@@ -119,9 +119,9 @@ images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
 images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 ```
 
-`smoke.sh` loads the helpers from `tests/lib/` and the checks per task from `tests/checks/`. Put a new check in the file of its task.
+`smoke.sh` loads the helpers and the commands `build`, `check` and `run` from `tests/lib/`, and the scenarios of the full run per task from `tests/checks/`. Put a new check in the file of its task.
 
-CI also runs the unit tests of the seed module. On your machine: `composer install --ignore-platform-req=ext-*` and `vendor/bin/pest` in `images/magento/seed`.
+CI also runs the unit tests of the seed module. On your machine: `composer install --ignore-platform-req='ext-*'` and `vendor/bin/pest` in `images/magento/seed`.
 
 ### Versions
 
