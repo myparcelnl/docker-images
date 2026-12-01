@@ -2,6 +2,15 @@ name: 'Build magento images'
 
 on:
   workflow_dispatch:
+    inputs:
+      magento:
+        description: 'Magento version (2.4.8-p5) or minor (2.4.8) from versions.json. Empty: all.'
+        required: false
+        default: ''
+      php:
+        description: 'PHP version, for example 8.3. Empty: all.'
+        required: false
+        default: ''
 
   # Every Monday, so that the images get the new plugin release and the dependency fixes.
   schedule:
@@ -12,11 +21,14 @@ permissions:
   packages: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # On a branch, manual runs for other pairs do not wait for each other. On main, all runs wait: two runs of one pair
+  # would both promote it.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref != 'refs/heads/main' && format('-{0}-{1}', inputs.magento, inputs.php) || '' }}
 
 env:
   IMAGE: ghcr.io/myparcelnl/magento
-  # The pair that also gets a smoke test without the seed module (WITH_SEED=0)
+  # The pair that gets the full smoke test, and one more without the seed module (WITH_SEED=0).
+  # The other pairs get the quick smoke test.
   NO_SEED_MINOR: '2.4.8'
   NO_SEED_PHP: '8.3'
 
@@ -24,6 +36,7 @@ jobs:
   prepare:
     runs-on: ubuntu-22.04
     outputs:
+      pairs: ${{ steps.matrix.outputs.pairs }}
       build: ${{ steps.matrix.outputs.build }}
       smoke: ${{ steps.matrix.outputs.smoke }}
       cache-bust: ${{ steps.matrix.outputs.cache-bust }}
@@ -32,10 +45,13 @@ jobs:
 
       - name: 'Read the matrix from versions.json'
         id: matrix
+        env:
+          ONLY_MAGENTO: ${{ inputs.magento }}
+          ONLY_PHP: ${{ inputs.php }}
         shell: bash
         #language=bash
         run: |
-          build=$(jq -c '[.[] | . as $v | .php[] | {
+          pairs=$(jq -c '[.[] | . as $v | .php[] | {
             magento: $v.magento,
             php: .,
             minor: ($v.magento | sub("-p[0-9]+$"; "")),
@@ -47,20 +63,41 @@ jobs:
             allow_failure: ($v.allow_failure // false)
           }]' images/magento/versions.json)
 
-          no_seed=$(jq -c --arg minor "$NO_SEED_MINOR" --arg php "$NO_SEED_PHP" \
-            '[.[] | select(.minor == $minor and .php == $php) | . + {with_seed: "0"}]' <<<"$build")
-          [ "$(jq length <<<"$no_seed")" = 1 ] \
-            || { echo "::error::versions.json has no Magento $NO_SEED_MINOR with PHP $NO_SEED_PHP for the WITH_SEED=0 smoke test"; exit 1; }
-          smoke=$(jq -c --argjson extra "$no_seed" '[.[] | . + {with_seed: "1"}] + $extra' <<<"$build")
+          # A manual run can build only the pairs that match the inputs
+          pairs=$(jq -c --arg magento "$ONLY_MAGENTO" --arg php "$ONLY_PHP" '[.[]
+            | select($magento == "" or .magento == $magento or .minor == $magento)
+            | select($php == "" or .php == $php)]' <<<"$pairs")
+          [ "$(jq length <<<"$pairs")" -gt 0 ] \
+            || { echo "::error::versions.json has no pair for magento '$ONLY_MAGENTO' and php '$ONLY_PHP'"; exit 1; }
+
+          # Each platform builds on a native runner
+          build=$(jq -c '[.[] | . as $p
+            | ({arch: "amd64", runner: "ubuntu-24.04"}, {arch: "arm64", runner: "ubuntu-24.04-arm"})
+            | $p + . + {platform: ("linux/" + .arch)}]' <<<"$pairs")
+
+          smoke=$(jq -c --arg minor "$NO_SEED_MINOR" --arg php "$NO_SEED_PHP" \
+            '[.[] | . + {mode: (if .minor == $minor and .php == $php then "full" else "quick" end)}]' <<<"$pairs")
+          no_seed=$(jq -c '[.[] | select(.mode == "full") | . + {with_seed: "0"}]' <<<"$smoke")
+          # A filtered run without the full pair has no WITH_SEED=0 leg
+          [ "$(jq length <<<"$no_seed")" = 1 ] || [ -n "$ONLY_MAGENTO$ONLY_PHP" ] \
+            || { echo "::error::versions.json has no Magento $NO_SEED_MINOR with PHP $NO_SEED_PHP for the full smoke test"; exit 1; }
+          smoke=$(jq -c --argjson extra "$no_seed" '[.[] | . + {with_seed: "1"}] + $extra
+            | map(. + {arch: "amd64", runner: "ubuntu-22.04"})' <<<"$smoke")
+          # Each platform image is its own build, so each gets a smoke test. The full checks do not depend on the CPU.
+          arm=$(jq -c '[.[] | . + {mode: "quick", with_seed: "1", arch: "arm64", runner: "ubuntu-24.04-arm"}]' <<<"$pairs")
+          smoke=$(jq -c --argjson arm "$arm" '. + $arm' <<<"$smoke")
 
           {
+            echo "pairs=$pairs"
             echo "build=$build"
             echo "smoke=$smoke"
             echo "cache-bust=$(date -u +%F)"
           } >> "$GITHUB_OUTPUT"
 
+  # One job per pair and platform, on a native runner. It pushes the image by digest, without a tag.
   build:
-    runs-on: ubuntu-22.04
+    name: 'build (${{ matrix.magento }}, ${{ matrix.php }}, ${{ matrix.arch }})'
+    runs-on: ${{ matrix.runner }}
     needs:
       - prepare
     # INT-2362: 2.4.6-p15 fails setup:di:compile until a plugin release has myparcelnl/magento PR #1050.
@@ -77,8 +114,9 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      # On main, the build pushes only a run tag. The promote job moves the user tags after the smoke test.
-      # On a branch, it pushes only <branch>-<magento>-php<php>.
+      # The tags go to the merge job, which puts them on the multi-platform image.
+      # On main: only a run tag. The promote job moves the user tags after the smoke test.
+      # On a branch: only <branch>-<magento>-php<php>.
       - uses: ./.github/actions/build-push
         id: build
         with:
@@ -88,9 +126,14 @@ jobs:
           suffix: ${{ matrix.magento }}-php${{ matrix.php }}
           raw-tag-on-branch: 'false'
           tags: ${{ github.ref == 'refs/heads/main' && format('{0}:ci-{1}-{2}-php{3}', env.IMAGE, github.run_id, matrix.magento, matrix.php) || '' }}
-          # The repository has one Actions cache with a 10 GB limit. The Magento layers (about 2 GB per platform
-          # and pair) would push out the php-xd and wordpress caches, and CACHE_BUST makes most of them useless.
+          platforms: ${{ matrix.platform }}
+          push-by-digest: 'true'
+          # A registry cache in GHCR, one per pair and platform. Not the Actions cache: its 10 GB limit is shared with
+          # php-xd and wordpress. Only main writes it; a branch run reads it and cannot change it. A failed cache
+          # write does not fail the build.
           write-cache: 'false'
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.magento }}-php${{ matrix.php }}-${{ matrix.arch }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=registry,ref={0}:buildcache-{1}-php{2}-{3},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.IMAGE, matrix.magento, matrix.php, matrix.arch) || '' }}
           # CACHE_BUST changes every day, so Composer runs again and does not use a cached layer.
           build-args: |
             PHP_VERSION=${{ matrix.php }}
@@ -100,38 +143,109 @@ jobs:
             CACHE_BUST=${{ needs.prepare.outputs.cache-bust }}
 
       # A Dockerfile cannot set a label from a RUN result. This second build adds the installed plugin and SDK
-      # versions as labels (the smoke test reads nl.myparcel.plugin.version) and pushes the same tags again.
-      # It has no RUN step, so it only writes new image configs.
+      # versions as labels (the smoke test reads nl.myparcel.plugin.version). It has no RUN step, so it only
+      # writes a new image config.
       - name: 'Add the version labels'
         env:
           SOURCE: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
           TAGS: ${{ steps.build.outputs.tags }}
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        #language=bash
+        run: |
+          out="$RUNNER_TEMP/build"
+          mkdir -p "$out"
+          bash images/magento/tests/smoke.sh labels "$SOURCE" > "$out/labels"
+          args=()
+          while IFS= read -r label; do
+            args+=(--label "$label")
+          done < "$out/labels"
+
+          echo "FROM $SOURCE" | docker buildx build \
+            --platform "$PLATFORM" \
+            --metadata-file "$RUNNER_TEMP/metadata.json" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            "${args[@]}" \
+            -
+          jq -r '."containerimage.digest"' "$RUNNER_TEMP/metadata.json" > "$out/digest"
+          printf '%s\n' "$TAGS" > "$out/tags"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.magento }}-php${{ matrix.php }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/build
+          if-no-files-found: error
+          retention-days: 1
+
+  # Puts the platform images of a pair in one multi-platform image, with the tags of the build job.
+  merge:
+    name: 'merge (${{ matrix.magento }}, ${{ matrix.php }})'
+    runs-on: ubuntu-24.04
+    needs:
+      - prepare
+      - build
+    # Also merge the other pairs when one build failed
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    # INT-2362, see the build job
+    continue-on-error: ${{ matrix.allow_failure }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.pairs) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/login-ghcr
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-${{ matrix.magento }}-php${{ matrix.php }}-*
+          path: ${{ runner.temp }}/build
+
+      - name: 'Create the multi-platform image'
+        env:
           SUFFIX: ${{ matrix.magento }}-php${{ matrix.php }}
         shell: bash
         #language=bash
         run: |
-          labels=$(bash images/magento/tests/smoke.sh labels "$SOURCE")
-          args=()
-          while IFS= read -r label; do
-            args+=(--label "$label")
-          done <<<"$labels"
+          shopt -s nullglob
+          builds=("$RUNNER_TEMP"/build/*/)
+          if [ "${#builds[@]}" -ne 2 ]; then
+            echo "::error::${#builds[@]} of 2 platform builds of $SUFFIX are available."
+            exit 1
+          fi
 
-          for tag in $TAGS; do
-            args+=(--tag "$tag")
+          # Each platform runs Composer on its own. A plugin release between the two builds gives different versions.
+          if ! cmp -s "${builds[0]}labels" "${builds[1]}labels"; then
+            echo "::error::The platform images of $SUFFIX have different plugin or SDK versions."
+            head "${builds[0]}labels" "${builds[1]}labels"
+            exit 1
+          fi
+
+          sources=()
+          for build in "${builds[@]}"; do
+            sources+=("$IMAGE@$(cat "${build}digest")")
           done
+          tags=()
+          args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            tags+=("$tag")
+            args+=(--tag "$tag")
+          done < "${builds[0]}tags"
 
-          echo "FROM $SOURCE" | docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            --metadata-file "$RUNNER_TEMP/metadata.json" \
-            --push \
-            "${args[@]}" \
-            -
-          jq -r '."containerimage.digest"' "$RUNNER_TEMP/metadata.json" > "$RUNNER_TEMP/digest"
+          docker buildx imagetools create "${args[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "${tags[0]}" --format '{{json .Manifest}}' | jq -r .digest > "$RUNNER_TEMP/digest"
+          grep -q '^sha256:' "$RUNNER_TEMP/digest"
 
           {
             echo "Labels of \`$SUFFIX\`:"
             echo '```'
-            echo "$labels"
+            cat "${builds[0]}labels"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -143,11 +257,11 @@ jobs:
           retention-days: 1
 
   smoke:
-    name: 'smoke (${{ matrix.magento }}, ${{ matrix.php }}, WITH_SEED=${{ matrix.with_seed }})'
-    runs-on: ubuntu-22.04
+    name: 'smoke (${{ matrix.magento }}, ${{ matrix.php }}, ${{ matrix.arch }}, WITH_SEED=${{ matrix.with_seed }}, ${{ matrix.mode }})'
+    runs-on: ${{ matrix.runner }}
     needs:
       - prepare
-      - build
+      - merge
     # Also test the other pairs when one build failed
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     # INT-2362, see the build job
@@ -169,7 +283,8 @@ jobs:
           name: digest-${{ matrix.magento }}-php${{ matrix.php }}
           path: ${{ runner.temp }}/digest
 
-      # smoke.sh tests the local tag <magento>-php<php>. The digest is the image that this run built.
+      # smoke.sh tests the local tag <magento>-php<php>. The digest is the image that this run built. docker pull
+      # takes the platform image of the runner from it.
       - name: 'Pull the image'
         env:
           TAG: ${{ env.IMAGE }}:${{ matrix.magento }}-php${{ matrix.php }}
@@ -180,14 +295,29 @@ jobs:
           docker pull "$source"
           docker tag "$source" "$TAG"
 
+      # The WITH_SEED=0 leg tests the same image
+      - name: 'Check the image'
+        if: matrix.with_seed == '1'
+        env:
+          MAGENTO: ${{ matrix.magento }}
+          PHP: ${{ matrix.php }}
+        shell: bash
+        run: bash images/magento/tests/smoke.sh check "$MAGENTO" "$PHP"
+
+      # The quick mode skips the entrypoint edge cases and the plugin modes. They do not depend on the Magento
+      # version, so only the full pair (NO_SEED_MINOR, NO_SEED_PHP) runs them.
       - name: 'Smoke test'
         env:
           MAGENTO: ${{ matrix.magento }}
           PHP: ${{ matrix.php }}
           WITH_SEED: ${{ matrix.with_seed }}
+          MODE: ${{ matrix.mode }}
         shell: bash
         #language=bash
-        run: bash images/magento/tests/smoke.sh run "$MAGENTO" "$PHP"
+        run: |
+          args=()
+          [ "$MODE" = quick ] && args+=(--quick)
+          bash images/magento/tests/smoke.sh run "$MAGENTO" "$PHP" ${args[@]+"${args[@]}"}
 
       # The promote job tags only an image whose smoke tests all passed
       - name: 'Record the passed smoke test'
@@ -196,7 +326,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: smoke-passed-${{ matrix.magento }}-php${{ matrix.php }}-seed${{ matrix.with_seed }}
+          name: smoke-passed-${{ matrix.magento }}-php${{ matrix.php }}-${{ matrix.arch }}-seed${{ matrix.with_seed }}
           path: ${{ runner.temp }}/smoke-passed
           if-no-files-found: error
           retention-days: 1
@@ -214,7 +344,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.prepare.outputs.build) }}
+        include: ${{ fromJSON(needs.prepare.outputs.pairs) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -239,7 +369,8 @@ jobs:
 
       - name: 'Tag the tested image'
         env:
-          EXPECTED: ${{ matrix.minor == env.NO_SEED_MINOR && matrix.php == env.NO_SEED_PHP && 2 || 1 }}
+          # amd64 and arm64, plus the WITH_SEED=0 leg of the full pair
+          EXPECTED: ${{ matrix.minor == env.NO_SEED_MINOR && matrix.php == env.NO_SEED_PHP && 3 || 2 }}
           EXACT: ${{ env.IMAGE }}:${{ matrix.magento }}-php${{ matrix.php }}
           FLOATING: ${{ env.IMAGE }}:${{ matrix.minor }}-php${{ matrix.php }}
         shell: bash
@@ -265,6 +396,7 @@ jobs:
     needs:
       - prepare
       - build
+      - merge
       - smoke
       - promote
     if: always() && contains(needs.*.result, 'failure')

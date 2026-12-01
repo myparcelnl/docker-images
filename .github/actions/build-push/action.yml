@@ -54,19 +54,41 @@ inputs:
     required: false
     default: ''
 
+  platforms:
+    description: 'Platforms to build, comma-separated'
+    required: false
+    default: 'linux/amd64,linux/arm64'
+
+  push-by-digest:
+    description: 'Push the image without a tag. The caller puts the tags on a manifest list, from the tags output'
+    required: false
+    default: 'false'
+
+  cache-from:
+    description: 'Cache source for build-push-action. Empty: the GitHub Actions cache of this suffix'
+    required: false
+    default: ''
+
+  cache-to:
+    description: 'Cache export for build-push-action. Empty: write-cache and cache-mode decide'
+    required: false
+    default: ''
+
 outputs:
   digest:
     description: 'Digest of the pushed image'
     value: ${{ steps.build-push.outputs.digest }}
 
   tags:
-    description: 'Pushed tags, one per line'
+    description: 'Tags, one per line. With push-by-digest, the action does not push them'
     value: ${{ inputs.tags || steps.meta.outputs.tags }}
 
 runs:
   using: composite
   steps:
+    # Only a multi-platform build needs emulation
     - uses: docker/setup-qemu-action@v4
+      if: contains(inputs.platforms, ',')
 
     - uses: docker/setup-buildx-action@v4
 
@@ -87,12 +109,13 @@ runs:
       with:
         context: ${{ inputs.context }}
         build-args: ${{ inputs.build-args }}
-        tags: ${{ inputs.tags || steps.meta.outputs.tags }}
-        push: true
+        tags: ${{ inputs.push-by-digest != 'true' && (inputs.tags || steps.meta.outputs.tags) || '' }}
+        push: ${{ inputs.push-by-digest != 'true' }}
+        outputs: ${{ inputs.push-by-digest == 'true' && format('type=image,name={0}/{1},push-by-digest=true,name-canonical=true,push=true', inputs.registry, inputs.image) || '' }}
         no-cache: ${{ inputs.no-cache == 'true' }}
-        platforms: 'linux/amd64,linux/arm64'
-        cache-from: type=gha,scope=build-${{ inputs.suffix }}
-        cache-to: ${{ inputs.write-cache == 'true' && format('type=gha,scope=build-{0},mode={1}', inputs.suffix, inputs.cache-mode) || '' }}
+        platforms: ${{ inputs.platforms }}
+        cache-from: ${{ inputs.cache-from || format('type=gha,scope=build-{0}', inputs.suffix) }}
+        cache-to: ${{ inputs.cache-to || (inputs.write-cache == 'true' && format('type=gha,scope=build-{0},mode={1}', inputs.suffix, inputs.cache-mode) || '') }}
 
     - name: 'Report'
       shell: bash

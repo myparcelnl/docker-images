@@ -98,15 +98,25 @@ Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first install ne
 - `ghcr.io/myparcelnl/magento:<minor>-php<php>`, for example `2.4.8-php8.3`. This tag moves to the new patch release when `versions.json` gets it.
 - A run on a branch pushes only `<branch>-<magento>-php<php>`, for example `feat-magento-image-2.4.8-p5-php8.3`. It does not change the two tags above.
 
-`build-magento.yml` builds the images every Monday, after a change in `images/magento` and when you start it manually. Each build installs the latest plugin release. The labels `nl.myparcel.plugin.version` and `nl.myparcel.sdk.version` show the installed versions. After the build, CI starts each image with `tests/smoke.sh run`. One extra run on 2.4.8-p5 with PHP 8.3 uses `WITH_SEED=0`.
+`build-magento.yml` builds the images every Monday, after a change in `images/magento` and when you start it manually. Each build installs the latest plugin release. The labels `nl.myparcel.plugin.version` and `nl.myparcel.sdk.version` show the installed versions. Each platform builds on its own runner (`linux/amd64` on `ubuntu-24.04`, `linux/arm64` on `ubuntu-24.04-arm`). A merge job then puts the two platform images in one multi-platform image. When the two platform builds installed different plugin or SDK versions, the merge fails.
+
+After the build, CI checks each image with `tests/smoke.sh check` and starts it with `tests/smoke.sh run`. Only 2.4.8-p5 with PHP 8.3 gets the full smoke test, and one more run with `WITH_SEED=0`. The other pairs get `run --quick`: install, seed data, store pages, admin, production mode, disabled modules and one restart. The entrypoint edge cases (recreate, image update, new `FULL_URL`, unfinished install, developer mode, search timeout) and the plugin modes do not depend on the Magento version, so the quick mode skips them. Each pair also gets `run --quick` on an arm64 runner (`ubuntu-24.04-arm`), because each platform image is its own build.
 
 On `main`, the build pushes only a run tag (`ci-<run id>-<magento>-php<php>`). The two tags above move to the new image only when all smoke tests of that pair pass. When a smoke test fails, the tags stay on the previous image. The weekly GHCR clean-up removes run tags and untagged images after one day, and branch tags after two weeks.
+
+A manual run can build fewer pairs. Set the input `magento` (a version such as `2.4.8-p5`, or a minor such as `2.4.8`) and/or `php` (such as `8.3`), for example `gh workflow run build-magento.yml --ref <branch> -f magento=2.4.6 -f php=8.2`. Empty inputs build all pairs. The smoke mode of a pair does not change.
+
+The `buildcache-<magento>-php<php>-<arch>` tags are the build cache of CI. Do not use them as images. Only a run on `main` writes them; a run on a branch reads them. The GHCR clean-up removes a cache tag after three weeks without a write, for example when its pair left `versions.json`.
 
 To build and test an image on your machine:
 
 ```bash
 images/magento/tests/smoke.sh build 2.4.8-p5 8.3
 images/magento/tests/smoke.sh run 2.4.8-p5 8.3
+# Only the checks that depend on the Magento or PHP version
+images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
+# The image checks of build, for an image that you pulled
+images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 ```
 
 ### Versions
