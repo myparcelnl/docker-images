@@ -15,9 +15,12 @@ customer_login_works() {
 
 # Checks the data that the seed patches of MyParcelNL_DevSeed create.
 seed_checks() {
-  local url="$1" products store
+  local url="$1" products customers addresses rules store
 
   products="$(jq length "$FIXTURES/products.json")"
+  customers="$(jq length "$FIXTURES/customers.json")"
+  addresses="$(jq length "$FIXTURES/addresses.json")"
+  rules="$(jq length "$FIXTURES/delivery-costs.json")"
 
   expect "website codes are admin nl be it" \
     db_is "SELECT GROUP_CONCAT(code ORDER BY website_id SEPARATOR ' ') FROM store_website" 'admin nl be it'
@@ -31,7 +34,7 @@ seed_checks() {
     db_is "SELECT COUNT(*), COUNT(DISTINCT sku) FROM catalog_product_entity" "$products	$products"
   expect "every product is in all three websites" \
     db_is "SELECT COUNT(*) FROM (SELECT product_id FROM catalog_product_website GROUP BY product_id HAVING COUNT(*) = 3) p" "$products"
-  expect "delivery costs matrix has 9 rules" matrix_has_rules 9
+  expect "delivery costs matrix has $rules rules" matrix_has_rules "$rules"
   expect "carriers/freeshipping/active = 1" config_is carriers/freeshipping/active 1
   expect "carriers/freeshipping/free_shipping_subtotal = 100" config_is carriers/freeshipping/free_shipping_subtotal 100
   expect "carriers/freeshipping/tax_including = 1" config_is carriers/freeshipping/tax_including 1
@@ -41,9 +44,9 @@ seed_checks() {
   expect "no delivery date key in DE, FR, IT and US orders" db_is \
     "SELECT COUNT(*) FROM sales_order o JOIN sales_order_address a ON a.parent_id = o.entity_id AND a.address_type = 'shipping'
      WHERE a.country_id NOT IN ('NL', 'BE') AND o.myparcel_delivery_options LIKE '%\"date\"%'" 0
-  expect "3 customers with 18 addresses each" db_is \
-    "SELECT COUNT(*), (SELECT COUNT(*) FROM (SELECT parent_id FROM customer_address_entity GROUP BY parent_id HAVING COUNT(*) = 18) a) FROM customer_entity" \
-    "3	3"
+  expect "$customers customers with $addresses addresses each" db_is \
+    "SELECT COUNT(*), (SELECT COUNT(*) FROM (SELECT parent_id FROM customer_address_entity GROUP BY parent_id HAVING COUNT(*) = $addresses) a) FROM customer_entity" \
+    "$customers	$customers"
   expect "every BE, IT and US address has a region" \
     db_is "SELECT COUNT(*) FROM customer_address_entity WHERE country_id IN ('BE', 'IT', 'US') AND region_id IS NULL" 0
   expect "storefront login of the first customer works" customer_login_works "$url"
@@ -52,7 +55,7 @@ seed_checks() {
 
 # Checks the orders of myparcel:seed:orders.
 order_checks() {
-  expect "200 seed orders" db_is "SELECT COUNT(*) FROM sales_order" 200
+  expect "$SEED_ORDERS seed orders" db_is "SELECT COUNT(*) FROM sales_order" "$SEED_ORDERS"
   expect "at least 150 MyParcel orders with delivery options" db_at_least \
     "SELECT COUNT(*) FROM sales_order WHERE shipping_method = 'myparcel_myparcel' AND myparcel_delivery_options LIKE '{%'" 150
   expect "no pickup orders" db_is "SELECT COUNT(*) FROM sales_order WHERE myparcel_delivery_options LIKE '%\"isPickup\":true%'" 0

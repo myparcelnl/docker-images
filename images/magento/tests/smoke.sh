@@ -18,6 +18,8 @@ VERSIONS_FILE="$IMAGE_DIR/versions.json"
 FIXTURES="$IMAGE_DIR/seed/fixtures"
 IMAGE_NAME="${IMAGE_NAME:-ghcr.io/myparcelnl/magento}"
 TESTS_DIR="$IMAGE_DIR/tests"
+# The number of seed orders that the first start creates, read from the start script
+SEED_ORDERS="$(grep -o -- '--count=[0-9]*' "$IMAGE_DIR/scripts/_magento.sh" | cut -d= -f2)"
 
 # Shared state of the checks. failures counts the failed checks. The run command sets PROJECT, BASE_ENV, COMPOSE_ENV,
 # SMOKE_TMP, SINCE_FIRST_START and FIRST_START_TIME; the stack helpers and the check files read them.
