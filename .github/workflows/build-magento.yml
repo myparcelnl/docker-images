@@ -34,7 +34,7 @@ env:
 
 jobs:
   prepare:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     outputs:
       pairs: ${{ steps.matrix.outputs.pairs }}
       build: ${{ steps.matrix.outputs.build }}
@@ -82,7 +82,7 @@ jobs:
           [ "$(jq length <<<"$no_seed")" = 1 ] || [ -n "$ONLY_MAGENTO$ONLY_PHP" ] \
             || { echo "::error::versions.json has no Magento $NO_SEED_MINOR with PHP $NO_SEED_PHP for the full smoke test"; exit 1; }
           smoke=$(jq -c --argjson extra "$no_seed" '[.[] | . + {with_seed: "1"}] + $extra
-            | map(. + {arch: "amd64", runner: "ubuntu-22.04"})' <<<"$smoke")
+            | map(. + {arch: "amd64", runner: "ubuntu-24.04"})' <<<"$smoke")
           # Each platform image is its own build, so each gets a smoke test. The full checks do not depend on the CPU.
           arm=$(jq -c '[.[] | . + {mode: "quick", with_seed: "1", arch: "arm64", runner: "ubuntu-24.04-arm"}]' <<<"$pairs")
           smoke=$(jq -c --argjson arm "$arm" '. + $arm' <<<"$smoke")
@@ -100,8 +100,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     needs:
       - prepare
-    # INT-2362: 2.4.6-p15 fails setup:di:compile until a plugin release has myparcelnl/magento PR #1050.
-    # versions.json sets allow_failure for it. Remove the flag after that release.
+    # allow_failure in versions.json: a failing pair does not fail the run
     continue-on-error: ${{ matrix.allow_failure }}
     strategy:
       fail-fast: false
@@ -186,7 +185,7 @@ jobs:
       - build
     # Also merge the other pairs when one build failed
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
-    # INT-2362, see the build job
+    # allow_failure, see the build job
     continue-on-error: ${{ matrix.allow_failure }}
     strategy:
       fail-fast: false
@@ -264,7 +263,7 @@ jobs:
       - merge
     # Also test the other pairs when one build failed
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
-    # INT-2362, see the build job
+    # allow_failure, see the build job
     continue-on-error: ${{ matrix.allow_failure }}
     timeout-minutes: 120
     strategy:
@@ -334,12 +333,12 @@ jobs:
   # Moves the user tags to the image of this run, only when every smoke test of the pair passed.
   promote:
     name: 'promote (${{ matrix.magento }}, ${{ matrix.php }})'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     needs:
       - prepare
       - smoke
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.prepare.result == 'success' }}
-    # INT-2362, see the build job
+    # allow_failure, see the build job
     continue-on-error: ${{ matrix.allow_failure }}
     strategy:
       fail-fast: false
