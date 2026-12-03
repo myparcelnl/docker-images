@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MyParcelNL\DevSeed\Model;
+namespace MyParcelNL\DevSeed\Service;
 
 /**
  * Builds the delivery options that the checkout stores in myparcel_delivery_options, in the shape of the

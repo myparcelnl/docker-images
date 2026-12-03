@@ -6,11 +6,13 @@ namespace MyParcelNL\DevSeed\Setup\Patch\Data;
 
 use Magento\Bundle\Api\Data\LinkInterfaceFactory;
 use Magento\Bundle\Api\Data\OptionInterfaceFactory;
+use Magento\Bundle\Model\Product\Price;
 use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Catalog\Api\CategoryLinkManagementInterface;
 use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
+use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use MyParcelNL\DevSeed\Model\CatalogScope;
@@ -22,10 +24,10 @@ use MyParcelNL\DevSeed\Model\Fixtures;
  */
 class CreateBundleProducts implements DataPatchInterface
 {
-    /** Magento stores fixed as 1 and dynamic as 0, for price_type and weight_type. */
-    private const FIXED = ['fixed' => 1, 'dynamic' => 0];
+    /** weight_type has no constant; Magento reads it only as true (fixed) or false (dynamic). */
+    private const FIXED = ['fixed' => Price::PRICE_TYPE_FIXED, 'dynamic' => Price::PRICE_TYPE_DYNAMIC];
 
-    private const SHIPMENT = ['together' => 0, 'separately' => 1];
+    private const SHIPMENT = ['together' => AbstractType::SHIPMENT_TOGETHER, 'separately' => AbstractType::SHIPMENT_SEPARATELY];
 
     public function __construct(
         private readonly CatalogScope $scope,

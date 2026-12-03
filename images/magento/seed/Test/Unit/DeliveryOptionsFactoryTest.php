@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\DeliveryOptionsFactory;
+use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
 
 it('builds the shape the plugin reads', function () {
     $options = (new DeliveryOptionsFactory())->create(

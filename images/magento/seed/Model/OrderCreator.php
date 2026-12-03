@@ -10,12 +10,12 @@ use Magento\Framework\App\Area;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DataObject;
+use Magento\InventoryApi\Api\GetSourceItemsBySkuInterface;
 use Magento\Quote\Api\CartManagementInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
-use Magento\Quote\Model\Quote\Address\RateFactory;
 use Magento\Quote\Model\QuoteFactory;
-use Magento\InventoryApi\Api\GetSourceItemsBySkuInterface;
+use Magento\Quote\Model\Quote\Address\RateFactory;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsExtensionInterfaceFactory;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface;
 use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterfaceFactory;
@@ -24,7 +24,8 @@ use Magento\Sales\Api\ShipOrderInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Store\Model\App\Emulation;
 use Magento\Store\Model\ScopeInterface;
-use MyParcelNL\DevSeed\Setup\Patch\Data\CreateInventory;
+use MyParcelNL\DevSeed\Service\RegionResolver;
+use MyParcelNL\DevSeed\Service\ShipmentSource;
 use MyParcelNL\Magento\Model\Carrier\Carrier;
 use MyParcelNL\Magento\Service\Config;
 
@@ -100,7 +101,7 @@ class OrderCreator
 
     private function ship(int $orderId, array $spec): void
     {
-        if (! CreateInventory::enabled()) {
+        if (! SeedSources::enabled()) {
             $this->shipOrder->execute($orderId);
 
             return;

@@ -8,6 +8,7 @@ use Magento\Framework\Setup\Patch\DataPatchInterface;
 use Magento\InventoryApi\Api\Data\SourceItemInterfaceFactory;
 use Magento\InventoryApi\Api\SourceItemsSaveInterface;
 use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Model\SeedSources;
 
 /**
  * Saves the source items of fixtures/inventory.json for every product that has stock. Not part of CreateInventory:
@@ -68,7 +69,7 @@ class CreateSourceItems implements DataPatchInterface
 
     public function apply(): self
     {
-        if (! CreateInventory::enabled()) {
+        if (! SeedSources::enabled()) {
             return $this;
         }
 

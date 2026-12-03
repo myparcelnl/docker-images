@@ -51,10 +51,10 @@ fixture_product_count() {
 catalog_checks() {
   local url="$1" simple types bundles children grouped skus stores store sku
   simple="$(jq -n --slurpfile p "$FIXTURES/products.json" --slurpfile c "$FIXTURES/configurables.json" \
-    "$JQ_CHILDREN"'([$p[0][] | select((.type // "simple") == "simple")] | length) + ([$c[0][] | children] | add // 0)')"
+    "$JQ_CHILDREN"'([$p[0][] | select(.type == "simple")] | length) + ([$c[0][] | children] | add // 0)')"
   types="$(jq -rn --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
     --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" --arg simple "$simple" \
-    '[($p[0] | group_by(.type // "simple") | map({key: (.[0].type // "simple"), value: length}) | from_entries)
+    '[($p[0] | group_by(.type) | map({key: .[0].type, value: length}) | from_entries)
       + {simple: ($simple | tonumber), bundle: ($b[0] | length), grouped: ($g[0] | length), configurable: ($c[0] | length)}
       | to_entries[] | select(.value > 0) | "\(.key):\(.value)"] | sort | join(" ")')"
   bundles="$(jq -r '[.[] | "\(.sku):\(.options | length)"] | sort | join(" ")' "$FIXTURES/bundles.json")"
@@ -84,7 +84,7 @@ catalog_checks() {
   # The composites and the non-simple products, in the first store view of each website
   skus="$(jq -rn --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
     --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" \
-    '[($b[0], $c[0], $g[0])[].sku, ($p[0][] | select((.type // "simple") != "simple") | .sku)] | join(" ")')"
+    '[($b[0], $c[0], $g[0])[].sku, ($p[0][] | select(.type != "simple") | .sku)] | join(" ")')"
   stores="$(jq -r '[.[].stores[0].code] | join(" ")' "$FIXTURES/websites.json")"
   for store in $stores; do
     for sku in $skus; do

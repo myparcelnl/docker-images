@@ -18,7 +18,7 @@ use Magento\Framework\Setup\Patch\DataPatchInterface;
 use Magento\Store\Api\GroupRepositoryInterface;
 use Magento\Store\Api\WebsiteRepositoryInterface;
 use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Model\RegionResolver;
+use MyParcelNL\DevSeed\Service\RegionResolver;
 
 /**
  * Creates one customer per website from fixtures/customers.json. Each address book holds all

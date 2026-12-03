@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MyParcelNL\DevSeed\Model;
+namespace MyParcelNL\DevSeed\Service;
 
 use Magento\Directory\Model\Region;
 use Magento\Directory\Model\RegionFactory;

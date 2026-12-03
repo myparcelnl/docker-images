@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\DeliveryOptionsFactory;
+use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
 use MyParcelNL\DevSeed\Model\Fixtures;
 use MyParcelNL\DevSeed\Model\OrderPlanner;
 use MyParcelNL\DevSeed\Setup\Patch\Data\CreateSourceItems;
@@ -42,11 +42,16 @@ function overrideProblems(Fixtures $fixtures): array
 /** The products of products.json without a type, or of type simple. */
 function simpleProducts(): array
 {
-    return array_values(array_filter((new Fixtures())->products(), fn (array $p): bool => ($p['type'] ?? 'simple') === 'simple'));
+    return array_values(array_filter((new Fixtures())->products(), fn (array $p): bool => $p['type'] === 'simple'));
 }
 
-it('gives every product a 10-digit HS code', function () {
-    foreach (simpleProducts() as $product) {
+it('gives every simple product a 10-digit HS code and the others none', function () {
+    foreach ((new Fixtures())->products() as $product) {
+        if ($product['type'] !== 'simple') {
+            expect($product)->not->toHaveKey('hs_code')
+                ->and($product['attributes'])->not->toHaveKey('myparcel_classification');
+            continue;
+        }
         expect($product['hs_code'])->toMatch('/^\d{10}$/', $product['sku']);
         expect($product['attributes']['myparcel_classification'])->toBe($product['hs_code']);
     }
@@ -117,7 +122,7 @@ it('only plans orders for store views of the websites fixture', function () {
 });
 
 it('names the digital products as not shipped', function () {
-    $digital = array_values(array_filter((new Fixtures())->products(), fn (array $p): bool => ($p['type'] ?? 'simple') !== 'simple'));
+    $digital = array_values(array_filter((new Fixtures())->products(), fn (array $p): bool => $p['type'] !== 'simple'));
 
     expect(array_column($digital, 'sku'))->toBe(['MP-040', 'MP-041']);
     foreach ($digital as $product) {
@@ -202,4 +207,11 @@ it('accepts an override for a configurable child and rejects an unknown SKU or s
 
     array_map('unlink', glob($dir . '/*.json'));
     rmdir($dir);
+});
+
+it('gives every product of products.json a type', function () {
+    foreach ((new Fixtures())->products() as $product) {
+        expect($product)->toHaveKey('type')
+            ->and($product['type'])->toBeIn(['simple', 'virtual', 'downloadable'], $product['sku']);
+    }
 });
