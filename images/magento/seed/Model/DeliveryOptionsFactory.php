@@ -6,9 +6,8 @@ namespace MyParcelNL\DevSeed\Model;
 
 /**
  * Builds the delivery options that the checkout stores in myparcel_delivery_options, in the shape of the
- * delivery-options 7 "update" event: {carrier, date? ("Y-m-d H:i:s.u"), deliveryType, isPickup, packageType, shipmentOptions: {signature?, onlyRecipient?, priorityDelivery?: bool}}.
- * Refuses pickup (needs a real location code from the API), a value outside its lists, and an NL-only package or
- * delivery type for another country.
+ * delivery-options 7 "update" event. Never builds pickup: that needs a real location code from the API.
+ * Refuses a value outside its lists, and an NL-only package or delivery type for another country.
  */
 class DeliveryOptionsFactory
 {

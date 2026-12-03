@@ -17,7 +17,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * bin/magento myparcel:seed:orders: places the planned seed orders once.
- * Does nothing when sales_order has rows, so the entrypoint can run it on every first start.
+ * Does nothing when sales_order has rows.
  */
 class SeedOrders extends Command
 {

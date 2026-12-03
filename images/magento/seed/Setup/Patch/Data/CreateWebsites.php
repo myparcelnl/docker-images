@@ -19,7 +19,7 @@ use Magento\Store\Model\WebsiteFactory;
 use MyParcelNL\DevSeed\Model\Fixtures;
 
 /**
- * Creates the websites of fixtures/websites.json (nl, be, it) with their store groups and store views.
+ * Creates the websites of fixtures/websites.json with their store groups and store views.
  * The default website, group and store view of the install become the first website. All groups share the default
  * root category. Base URLs stay on default scope: web/url/use_store puts the store code in the path.
  */

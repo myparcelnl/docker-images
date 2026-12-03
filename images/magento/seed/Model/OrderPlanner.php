@@ -7,7 +7,7 @@ namespace MyParcelNL\DevSeed\Model;
 /**
  * Plans the seed orders as plain arrays: store, customer or guest, address, items, shipping, delivery options,
  * payment, status and date. No Magento dependency, so unit tests run on the host.
- * The same seed and the same \$now give the same plan (mt_srand); about 80 % MyParcel orders, never pickup.
+ * The same seed and the same $now give the same plan (mt_srand); about 80 % MyParcel orders, never pickup.
  */
 class OrderPlanner
 {

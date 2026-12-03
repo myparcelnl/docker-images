@@ -21,7 +21,7 @@ function seededDeliveryCosts(): DeliveryCosts
     return $deliveryCosts;
 }
 
-it('prices the seeded matrix as the spec table says', function (
+it('prices the seeded matrix per country, carrier and amount', function (
     string $country,
     string $carrier,
     int $packageType,
