@@ -119,7 +119,7 @@ images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
 images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 ```
 
-`smoke.sh` loads the helpers and the commands `build`, `check` and `run` from `tests/lib/`, and the scenarios of the full run per task from `tests/checks/`. Put a new check in the file of its task.
+`smoke.sh` loads the helpers and the commands `build`, `check` and `run` from `tests/lib/`, and the scenarios per task from `tests/checks/`; `run --quick` uses only `checks/seed.sh` from that folder. Put a new check in the file of its task.
 
 CI also runs the unit tests of the seed module. On your machine: `composer install --ignore-platform-req='ext-*'` and `vendor/bin/pest` in `images/magento/seed`.
 
@@ -178,7 +178,7 @@ Composer does not install a package that has a known security advisory. For each
 - With `WITH_SEED=0` the start disables the seed module. After each image update, the start disables it again and compiles DI again, so that start takes longer.
 - The start uses a checkout at `/var/www/html/plugins/magento`, `/var/www/html/plugins/sdk` or `/var/www/html/plugins/hyva-checkout` when the matching `*_PATH` is empty. It looks for `composer.json`, so an empty folder is not a checkout. A set `*_PATH` wins. A set `PLUGIN_VERSION` or `SDK_VERSION` also wins: the start then does not use that checkout and logs this. `PLUGIN_VERSION` together with `PLUGIN_PATH` stops the start (the same for the SDK).
 - Mount a local checkout at `/var/www/html/plugins/<name>`, inside the Magento root. Magento deploys static files relative to its root, so a module outside the root fails. The code sync from the image does not touch `plugins/`.
-- `setup:di:compile` loads all PHP files in a local checkout, also its own `vendor/`. Mount a tmpfs over the `vendor/` of the checkout in the php container, for example `tmpfs: [/var/www/html/plugins/magento/vendor]`. If you do not, the start stops with an error for the plugin and the Hyvä module. The SDK is not a Magento module and does not need it.
+- `setup:di:compile` loads all PHP files in a local checkout, also its own `vendor/`. Mount a tmpfs over the `vendor/` of the checkout in the php container, for example `tmpfs: [/var/www/html/plugins/magento/vendor]`. If you do not, the start in production mode stops with an error for the plugin and the Hyvä module. The SDK is not a Magento module and does not need it.
 
 ## Contributing
 
