@@ -57,6 +57,8 @@ class ConfigureStores implements DataPatchInterface
         'payment/banktransfer/active'                         => '1',
         'payment/cashondelivery/active'                       => '1',
         Config::XML_PATH_MAGENTO_CARRIER . 'shipping_cost'    => '24.95',
+        // The product weights are in kg (XML_PATH_WEIGHT_UNIT); without this the plugin reads 2.2 kg as 2 g
+        Config::XML_PATH_GENERAL . 'print/weight_indication' => 'kilo',
         // The seed orders use these package types, so the checkout must offer them too
         Config::XML_PATH_POSTNL_SETTINGS . 'mailbox/active'       => '1',
         Config::XML_PATH_POSTNL_SETTINGS . 'digital_stamp/active' => '1',
