@@ -98,7 +98,10 @@ COPY --chown=www-data:www-data seed/ /var/www/seed/
 
 RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
     composer config repositories.seed path /var/www/seed && \
-    composer require myparcelnl/magento-dev-seed:@dev
+    composer require myparcelnl/magento-dev-seed:@dev && \
+    # The e-book link of the seed, at the path of CreateProducts::linkFilePath(). The start copies pub/media of the
+    # image into each new volume, so the link also works when restore_env_php makes a shop on a new volume.
+    install -D -m 0644 /var/www/seed/files/ebook-sample.pdf pub/media/downloadable/files/links/e/b/ebook-sample.pdf
 
 # Writes app/etc/config.php and compiles for production mode. There is no database and no env.php.
 # The disabled modules: see scripts/build/disabled-modules.sh

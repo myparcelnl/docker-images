@@ -15,17 +15,23 @@ use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Address\RateFactory;
 use Magento\Quote\Model\QuoteFactory;
+use Magento\InventoryApi\Api\GetSourceItemsBySkuInterface;
+use Magento\Sales\Api\Data\ShipmentCreationArgumentsExtensionInterfaceFactory;
+use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterface;
+use Magento\Sales\Api\Data\ShipmentCreationArgumentsInterfaceFactory;
 use Magento\Sales\Api\InvoiceOrderInterface;
 use Magento\Sales\Api\ShipOrderInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Store\Model\App\Emulation;
 use Magento\Store\Model\ScopeInterface;
+use MyParcelNL\DevSeed\Setup\Patch\Data\CreateInventory;
 use MyParcelNL\Magento\Model\Carrier\Carrier;
 use MyParcelNL\Magento\Service\Config;
 
 /**
  * Places one planned order (see OrderPlanner) through Magento's quote and order services, as a checkout does.
- * Invoices processing and complete orders, ships complete ones, then moves all dates to the planned created_at.
+ * Invoices processing and complete orders, ships complete ones (from the source ShipmentSource picks), then moves all
+ * dates to the planned created_at.
  * Run it in the frontend area. It sends no email.
  */
 class OrderCreator
@@ -56,6 +62,9 @@ class OrderCreator
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly InvoiceOrderInterface $invoiceOrder,
         private readonly ShipOrderInterface $shipOrder,
+        private readonly ShipmentCreationArgumentsInterfaceFactory $shipmentArgumentsFactory,
+        private readonly ShipmentCreationArgumentsExtensionInterfaceFactory $shipmentArgumentsExtensionFactory,
+        private readonly GetSourceItemsBySkuInterface $getSourceItemsBySku,
         private readonly ResourceConnection $resource,
         private readonly SeedOrderContext $context
     ) {
@@ -78,12 +87,41 @@ class OrderCreator
             $this->invoiceOrder->execute($orderId);
         }
         if ($spec['status'] === 'complete') {
-            $this->shipOrder->execute($orderId);
+            $this->shipOrder->execute($orderId, [], false, false, null, [], [], $this->shipmentArguments($spec));
         }
 
         $this->moveDates($orderId, $spec['created_at']);
 
         return $orderId;
+    }
+
+    /** Null: Magento picks the source. */
+    private function shipmentArguments(array $spec): ?ShipmentCreationArgumentsInterface
+    {
+        if (! CreateInventory::enabled()) {
+            return null;
+        }
+
+        $available = function (string $sku, string $source): float {
+            foreach ($this->getSourceItemsBySku->execute($sku) as $item) {
+                if ($item->getSourceCode() === $source) {
+                    return (float) $item->getQuantity();
+                }
+            }
+
+            return 0.0;
+        };
+        $source = ShipmentSource::pick($this->fixtures->inventory(), $this->fixtures->websites(), $spec['store_code'], $spec['items'], $available);
+        if (null === $source) {
+            return null;
+        }
+
+        $extension = $this->shipmentArgumentsExtensionFactory->create();
+        $extension->setSourceCode($source);
+        $arguments = $this->shipmentArgumentsFactory->create();
+        $arguments->setExtensionAttributes($extension);
+
+        return $arguments;
     }
 
     public function fallbackRates(): int

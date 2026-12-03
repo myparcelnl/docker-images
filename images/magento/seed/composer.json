@@ -1,6 +1,6 @@
 {
   "name": "myparcelnl/magento-dev-seed",
-  "description": "Seed data (websites, products, customers, delivery costs matrix, orders) for the MyParcel Magento dev image.",
+  "description": "Seed data (websites, products of all types, sources, customers, delivery costs matrix, orders) for the MyParcel Magento dev image.",
   "type": "magento2-module",
   "license": "proprietary",
   "repositories": [

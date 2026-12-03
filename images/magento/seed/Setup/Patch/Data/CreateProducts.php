@@ -5,57 +5,40 @@ declare(strict_types=1);
 namespace MyParcelNL\DevSeed\Setup\Patch\Data;
 
 use Magento\Catalog\Api\CategoryLinkManagementInterface;
-use Magento\Catalog\Api\CategoryRepositoryInterface;
-use Magento\Catalog\Api\Data\CategoryInterfaceFactory;
 use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
-use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
-use Magento\Catalog\Model\ResourceModel\Category\CollectionFactory as CategoryCollectionFactory;
-use Magento\Eav\Model\Config as EavConfig;
-use Magento\Framework\App\Area;
-use Magento\Framework\App\Config\ScopeConfigInterface;
-use Magento\Framework\App\State;
-use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Downloadable\Api\Data\LinkInterfaceFactory;
+use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\Filesystem;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
-use Magento\Store\Api\GroupRepositoryInterface;
-use Magento\Store\Api\WebsiteRepositoryInterface;
-use Magento\Store\Model\Store;
-use Magento\Store\Model\StoreManagerInterface;
-use Magento\Tax\Helper\Data as TaxHelper;
+use MyParcelNL\DevSeed\Model\CatalogScope;
 use MyParcelNL\DevSeed\Model\Fixtures;
-use Psr\Log\LoggerInterface;
 
 /**
- * Creates the simple products of fixtures/products.json in one category, in all seed websites, with stock 1000.
- * A myparcel_* attribute that the installed plugin does not have is skipped with a log line, so an older
- * plugin does not fail the seed. A SKU that exists already is left as it is.
+ * Creates the simple, virtual and downloadable products of fixtures/products.json in the seed category, in all seed
+ * websites, with stock 1000. The e-book link is a file in pub/media, not a URL: a URL needs its domain in env.php,
+ * and restore_env_php writes a new env.php without it. The Dockerfile also puts the file in the image, so a new
+ * volume gets it. A SKU that exists already is left as it is.
  */
 class CreateProducts implements DataPatchInterface
 {
-    public const CATEGORY_NAME = 'MyParcel test products';
-    public const STOCK         = 1000;
+    public const STOCK    = 1000;
+    public const LINK_DIR = 'downloadable/files/links';
 
-    /** @var array<string, bool> attribute code => exists */
-    private array $knownAttributes = [];
+    /** products.json type => Magento type id */
+    private const TYPES = ['simple' => 'simple', 'virtual' => 'virtual', 'downloadable' => 'downloadable'];
 
     public function __construct(
-        private readonly State $appState,
-        private readonly StoreManagerInterface $storeManager,
-        private readonly WebsiteRepositoryInterface $websiteRepository,
-        private readonly GroupRepositoryInterface $groupRepository,
+        private readonly CatalogScope $scope,
         private readonly ProductInterfaceFactory $productFactory,
         private readonly ProductRepositoryInterface $productRepository,
-        private readonly CategoryInterfaceFactory $categoryFactory,
-        private readonly CategoryRepositoryInterface $categoryRepository,
-        private readonly CategoryCollectionFactory $categoryCollectionFactory,
         private readonly CategoryLinkManagementInterface $categoryLinkManagement,
-        private readonly EavConfig $eavConfig,
-        private readonly ScopeConfigInterface $scopeConfig,
         private readonly Fixtures $fixtures,
-        private readonly LoggerInterface $logger
+        private readonly LinkInterfaceFactory $linkFactory,
+        private readonly Filesystem $filesystem
     ) {
     }
 
@@ -69,62 +52,68 @@ class CreateProducts implements DataPatchInterface
         return [];
     }
 
-    /**
-     * @param array<string, mixed>   $attributes code => value
-     * @param callable(string): bool $exists
-     * @return array<string, mixed>
-     */
-    public static function filterExistingAttributes(array $attributes, callable $exists): array
+    public static function typeId(array $fixture): string
     {
-        return array_filter($attributes, static fn (string $code): bool => $exists($code), ARRAY_FILTER_USE_KEY);
+        $type = $fixture['type'] ?? 'simple';
+        if (! isset(self::TYPES[$type])) {
+            throw new \InvalidArgumentException(sprintf('Product %s has type %s, which products.json does not support', $fixture['sku'] ?? '?', $type));
+        }
+
+        return self::TYPES[$type];
+    }
+
+    /** The path below LINK_DIR: Magento puts a file in a folder per first and second letter. */
+    public static function linkFilePath(string $file): string
+    {
+        return sprintf('/%s/%s/%s', $file[0], $file[1], $file);
     }
 
     public function apply(): self
     {
-        $this->appState->emulateAreaCode(Area::AREA_ADMINHTML, fn () => $this->createProducts());
+        $this->scope->inAdmin(fn () => $this->createProducts());
 
         return $this;
     }
 
     private function createProducts(): void
     {
-        // Attribute values go to the admin scope (store 0), not to the default store view
-        $this->storeManager->setCurrentStore(Store::ADMIN_CODE);
-
-        $websiteCodes = array_column($this->fixtures->websites(), 'code');
-        $websiteIds   = [];
-        foreach ($websiteCodes as $code) {
-            $websiteIds[] = (int) $this->websiteRepository->get($code)->getId();
-        }
-
-        $categoryId     = $this->categoryId($websiteCodes[0]);
-        $attributeSetId = (int) $this->eavConfig->getEntityType(Product::ENTITY)->getDefaultAttributeSetId();
-        $taxClassId     = (int) $this->scopeConfig->getValue(TaxHelper::CONFIG_DEFAULT_PRODUCT_TAX_CLASS);
-        $exists         = $this->attributeExists(...);
+        $websiteIds     = $this->scope->websiteIds();
+        $categoryId     = $this->scope->categoryId();
+        $attributeSetId = $this->scope->attributeSetId();
+        $taxClassId     = $this->scope->taxClassId();
 
         foreach ($this->fixtures->products() as $fixture) {
-            if ($this->skuExists($fixture['sku'])) {
+            if ($this->scope->skuExists($fixture['sku'])) {
                 continue;
             }
 
+            $type    = self::typeId($fixture);
             $product = $this->productFactory->create();
             $product->setSku($fixture['sku'])
                 ->setName($fixture['name'])
                 ->setDescription($fixture['description'])
                 ->setShortDescription($fixture['description'])
-                ->setTypeId(Type::TYPE_SIMPLE)
+                ->setTypeId($type)
                 ->setAttributeSetId($attributeSetId)
                 ->setPrice($fixture['price'])
-                ->setWeight($fixture['weight_grams'] / 1000)
                 ->setVisibility(Visibility::VISIBILITY_BOTH)
                 ->setStatus(Status::STATUS_ENABLED);
             $product->setWebsiteIds($websiteIds)
                 ->setTaxClassId($taxClassId)
-                ->setUrlKey($this->urlKey($fixture['name'], $fixture['sku']))
+                ->setUrlKey(CatalogScope::urlKey($fixture['name'], $fixture['sku']))
                 ->setStockData(['qty' => self::STOCK, 'is_in_stock' => 1, 'use_config_manage_stock' => 1])
                 ->setQuantityAndStockStatus(['qty' => self::STOCK, 'is_in_stock' => 1]);
 
-            foreach (self::filterExistingAttributes($fixture['attributes'], $exists) as $code => $value) {
+            if ('simple' === $type) {
+                $product->setWeight($fixture['weight_grams'] / 1000);
+            } else {
+                $product->setData('product_has_weight', 0);
+            }
+            if (isset($fixture['link'])) {
+                $this->addLink($product, $fixture['link']);
+            }
+
+            foreach ($this->scope->existingAttributes($fixture['attributes']) as $code => $value) {
                 $product->setData($code, $value);
             }
 
@@ -133,57 +122,24 @@ class CreateProducts implements DataPatchInterface
         }
     }
 
-    /** Logs each missing attribute once. */
-    private function attributeExists(string $code): bool
+    /** @param array{title: string, file: string} $fixture */
+    private function addLink(Product $product, array $fixture): void
     {
-        if (! array_key_exists($code, $this->knownAttributes)) {
-            $attribute                    = $this->eavConfig->getAttribute(Product::ENTITY, $code);
-            $this->knownAttributes[$code] = $attribute && $attribute->getId();
-            if (! $this->knownAttributes[$code]) {
-                $this->logger->warning(sprintf('DevSeed: product attribute %s does not exist, products are created without it', $code));
-            }
-        }
+        $path = self::linkFilePath($fixture['file']);
+        $this->filesystem->getDirectoryWrite(DirectoryList::MEDIA)
+            ->writeFile(self::LINK_DIR . $path, (string) file_get_contents(__DIR__ . '/../../../files/' . $fixture['file']));
 
-        return $this->knownAttributes[$code];
-    }
+        $link = $this->linkFactory->create();
+        $link->setTitle($fixture['title'])
+            ->setPrice(0)
+            ->setLinkType('file')
+            ->setLinkFile($path)
+            ->setIsShareable(0)
+            ->setNumberOfDownloads(0)
+            ->setSortOrder(1);
 
-    private function skuExists(string $sku): bool
-    {
-        try {
-            $this->productRepository->get($sku);
-
-            return true;
-        } catch (NoSuchEntityException) {
-            return false;
-        }
-    }
-
-    /** One category below the root category of the seed websites, shown in the menu. */
-    private function categoryId(string $websiteCode): int
-    {
-        $website  = $this->websiteRepository->get($websiteCode);
-        $parentId = (int) $this->groupRepository->get($website->getDefaultGroupId())->getRootCategoryId();
-
-        $existing = $this->categoryCollectionFactory->create()
-            ->addAttributeToFilter('name', self::CATEGORY_NAME)
-            ->addAttributeToFilter('parent_id', $parentId)
-            ->getFirstItem();
-        if ($existing->getId()) {
-            return (int) $existing->getId();
-        }
-
-        $category = $this->categoryFactory->create();
-        $category->setName(self::CATEGORY_NAME)
-            ->setParentId($parentId)
-            ->setIsActive(true)
-            ->setIncludeInMenu(true);
-        $category->setData('is_anchor', 1);
-
-        return (int) $this->categoryRepository->save($category)->getId();
-    }
-
-    private function urlKey(string $name, string $sku): string
-    {
-        return trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($name . ' ' . $sku)), '-');
+        $product->setData('links_purchased_separately', 0)
+            ->setData('links_title', 'Download');
+        $product->getExtensionAttributes()->setDownloadableProductLinks([$link]);
     }
 }

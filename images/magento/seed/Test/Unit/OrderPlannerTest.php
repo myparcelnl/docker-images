@@ -171,3 +171,16 @@ it('never combines age check with morning or evening', function () {
         }
     }
 });
+
+it('plans only simple products', function () {
+    $simple = array_column(
+        array_filter((new Fixtures())->products(), fn (array $p): bool => ($p['type'] ?? 'simple') === 'simple'),
+        'sku'
+    );
+
+    foreach (planner()->plan(500) as $spec) {
+        foreach ($spec['items'] as [$sku]) {
+            expect($simple)->toContain($sku);
+        }
+    }
+});

@@ -1,0 +1,20 @@
+[
+  {
+    "sku": "MP-C01",
+    "name": "T-shirt in sizes and colours (configurable)",
+    "description": "Test product for the MyParcel plugin. A configurable product: the order has the parent and the chosen child. Each size has its own weight.",
+    "price": 19.95,
+    "attributes": {
+      "size": ["S", "M", "L"],
+      "color": ["Black", "White"]
+    },
+    "weights": {
+      "S": 150,
+      "M": 200,
+      "L": 250
+    },
+    "child_attributes": {
+      "myparcel_classification": "6109100010"
+    }
+  }
+]

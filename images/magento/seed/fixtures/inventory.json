@@ -1,0 +1,47 @@
+{
+  "sources": [
+    {
+      "code": "amsterdam",
+      "name": "Warehouse Amsterdam",
+      "country": "NL",
+      "postcode": "1000 AA",
+      "city": "Amsterdam",
+      "street": "Magazijnweg 1"
+    },
+    {
+      "code": "antwerpen",
+      "name": "Warehouse Antwerpen",
+      "country": "BE",
+      "postcode": "2000",
+      "city": "Antwerpen",
+      "street": "Magazijnstraat 1"
+    }
+  ],
+  "stocks": [
+    {
+      "name": "Benelux",
+      "websites": ["nl", "be"],
+      "sources": ["amsterdam", "antwerpen"]
+    }
+  ],
+  "source_items": {
+    "default_qty": 1000,
+    "overrides": {
+      "MP-005": {
+        "amsterdam": 2
+      },
+      "MP-006": {
+        "antwerpen": 0
+      },
+      "MP-007": {
+        "antwerpen": 0
+      },
+      "MP-008": {
+        "amsterdam": 0
+      },
+      "MP-009": {
+        "amsterdam": 0
+      }
+    }
+  }
+}
