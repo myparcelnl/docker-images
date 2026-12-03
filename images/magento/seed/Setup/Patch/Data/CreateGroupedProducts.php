@@ -9,8 +9,10 @@ use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\Data\ProductLinkInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
+use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
+use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use MyParcelNL\DevSeed\Model\CatalogScope;
 use MyParcelNL\DevSeed\Model\Fixtures;
 
@@ -60,7 +62,7 @@ class CreateGroupedProducts implements DataPatchInterface
             ->setName($fixture['name'])
             ->setDescription($fixture['description'])
             ->setShortDescription($fixture['description'])
-            ->setTypeId('grouped')
+            ->setTypeId(Grouped::TYPE_CODE)
             ->setAttributeSetId($this->scope->attributeSetId())
             ->setVisibility(Visibility::VISIBILITY_BOTH)
             ->setStatus(Status::STATUS_ENABLED);
@@ -75,7 +77,7 @@ class CreateGroupedProducts implements DataPatchInterface
                 ->setSku($fixture['sku'])
                 ->setLinkType('associated')
                 ->setLinkedProductSku($item['sku'])
-                ->setLinkedProductType('simple')
+                ->setLinkedProductType(Type::TYPE_SIMPLE)
                 ->setPosition($position);
             $link->getExtensionAttributes()->setQty($item['qty']);
             $links[] = $link;

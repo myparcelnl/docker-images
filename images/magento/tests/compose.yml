@@ -85,7 +85,7 @@ services:
       DISABLE_SECURITY_PLUGIN: 'true'
       DISABLE_INSTALL_DEMO_CONFIG: 'true'
       OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
-      # Above 90 % Docker disk use, OpenSearch blocks new indexes; the store save then skips the sales sequences
+      # Above 90 % Docker disk use, OpenSearch blocks new indexes
       cluster.routing.allocation.disk.threshold_enabled: 'false'
     healthcheck:
       test:

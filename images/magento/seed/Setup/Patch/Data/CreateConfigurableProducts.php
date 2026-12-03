@@ -9,8 +9,10 @@ use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
+use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\ConfigurableProduct\Helper\Product\Options\Factory as ConfigurableOptionsFactory;
+use Magento\ConfigurableProduct\Model\Product\Type\Configurable;
 use Magento\Eav\Api\AttributeOptionManagementInterface;
 use Magento\Eav\Api\Data\AttributeOptionInterfaceFactory;
 use Magento\Eav\Model\Config as EavConfig;
@@ -116,7 +118,7 @@ class CreateConfigurableProducts implements DataPatchInterface
             $product = $this->productFactory->create();
             $product->setSku($child['sku'])
                 ->setName($child['name'])
-                ->setTypeId('simple')
+                ->setTypeId(Type::TYPE_SIMPLE)
                 ->setAttributeSetId($attributeSetId)
                 ->setPrice($child['price'])
                 ->setWeight($child['weight_grams'] / 1000)
@@ -154,7 +156,7 @@ class CreateConfigurableProducts implements DataPatchInterface
             ->setName($fixture['name'])
             ->setDescription($fixture['description'])
             ->setShortDescription($fixture['description'])
-            ->setTypeId('configurable')
+            ->setTypeId(Configurable::TYPE_CODE)
             ->setAttributeSetId($attributeSetId)
             ->setPrice($fixture['price'])
             ->setVisibility(Visibility::VISIBILITY_BOTH)

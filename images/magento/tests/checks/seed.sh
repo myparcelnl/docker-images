@@ -26,26 +26,40 @@ in_stock() {
   grep -q 'class="stock available"' <<<"$page"
 }
 
+# True when each file link of the shop has its file in pub/media, and there is at least one.
+link_files_exist() {
+  local files file
+  files="$(db_value "SELECT link_file FROM downloadable_link WHERE link_type = 'file'")"
+  [ -n "$files" ] || return 1
+  for file in $files; do
+    in_php "test -s pub/media/downloadable/files/links$file" || return 1
+  done
+}
+
+# jq: the number of children of a configurable fixture, one per combination of its attribute options.
+JQ_CHILDREN='def children: [.attributes[] | length] | reduce .[] as $n (1; . * $n);'
+
 # Number of catalog products of the fixtures: products, bundles, grouped, and per configurable the parent and children.
 fixture_product_count() {
   jq -n --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
     --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" \
-    '($p[0] | length) + ($b[0] | length) + ($g[0] | length)
-     + ([$c[0][] | 1 + ([.attributes[] | length] | reduce .[] as $n (1; . * $n))] | add // 0)'
+    "$JQ_CHILDREN"'($p[0] | length) + ($b[0] | length) + ($g[0] | length) + ([$c[0][] | 1 + children] | add // 0)'
 }
 
-# Checks the product types, the composite products and the sources of the seed.
+# Checks the product types, the composite products and the sources of the seed. All expected values come from the
+# fixtures.
 catalog_checks() {
-  local url="$1" simple types bundles store sku
+  local url="$1" simple types bundles children grouped skus stores store sku
   simple="$(jq -n --slurpfile p "$FIXTURES/products.json" --slurpfile c "$FIXTURES/configurables.json" \
-    '([$p[0][] | select((.type // "simple") == "simple")] | length)
-     + ([$c[0][] | [.attributes[] | length] | reduce .[] as $n (1; . * $n)] | add // 0)')"
+    "$JQ_CHILDREN"'([$p[0][] | select((.type // "simple") == "simple")] | length) + ([$c[0][] | children] | add // 0)')"
   types="$(jq -rn --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
     --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" --arg simple "$simple" \
     '[($p[0] | group_by(.type // "simple") | map({key: (.[0].type // "simple"), value: length}) | from_entries)
       + {simple: ($simple | tonumber), bundle: ($b[0] | length), grouped: ($g[0] | length), configurable: ($c[0] | length)}
       | to_entries[] | select(.value > 0) | "\(.key):\(.value)"] | sort | join(" ")')"
-  bundles="$(jq -r '[.[] | "\(.sku):\(.options | length)"] | join(" ")' "$FIXTURES/bundles.json")"
+  bundles="$(jq -r '[.[] | "\(.sku):\(.options | length)"] | sort | join(" ")' "$FIXTURES/bundles.json")"
+  children="$(jq -r "$JQ_CHILDREN"'[.[] | "\(.sku):\(children)"] | sort | join(" ")' "$FIXTURES/configurables.json")"
+  grouped="$(jq -r '[.[] | "\(.sku):\(.items | length)"] | sort | join(" ")' "$FIXTURES/grouped.json")"
 
   expect "products per type are $types" db_is \
     "SELECT GROUP_CONCAT(CONCAT(type_id, ':', n) ORDER BY type_id SEPARATOR ' ') FROM (SELECT type_id, COUNT(*) n FROM catalog_product_entity GROUP BY type_id) t" \
@@ -53,35 +67,59 @@ catalog_checks() {
   expect "bundle options are $bundles" db_is \
     "SELECT GROUP_CONCAT(CONCAT(e.sku, ':', n) ORDER BY e.sku SEPARATOR ' ') FROM (SELECT parent_id, COUNT(*) n FROM catalog_product_bundle_option GROUP BY parent_id) o JOIN catalog_product_entity e ON e.entity_id = o.parent_id" \
     "$bundles"
-  expect "MP-C01 has 6 children" db_is \
-    "SELECT COUNT(*) FROM catalog_product_super_link l JOIN catalog_product_entity e ON e.entity_id = l.parent_id WHERE e.sku = 'MP-C01'" 6
-  expect "MP-G01 links 2 products" db_is \
-    "SELECT COUNT(*) FROM catalog_product_link l JOIN catalog_product_entity e ON e.entity_id = l.product_id
-     JOIN catalog_product_link_type t ON t.link_type_id = l.link_type_id WHERE e.sku = 'MP-G01' AND t.code = 'super'" 2
-  expect "the e-book file exists" in_php 'test -s pub/media/downloadable/files/links/e/b/ebook-sample.pdf'
+  expect "configurable children are $children" db_is \
+    "SELECT GROUP_CONCAT(CONCAT(e.sku, ':', n) ORDER BY e.sku SEPARATOR ' ') FROM (SELECT parent_id, COUNT(*) n FROM catalog_product_super_link GROUP BY parent_id) l JOIN catalog_product_entity e ON e.entity_id = l.parent_id" \
+    "$children"
+  expect "grouped links are $grouped" db_is \
+    "SELECT GROUP_CONCAT(CONCAT(e.sku, ':', n) ORDER BY e.sku SEPARATOR ' ') FROM (SELECT l.product_id, COUNT(*) n FROM catalog_product_link l
+       JOIN catalog_product_link_type t ON t.link_type_id = l.link_type_id WHERE t.code = 'super' GROUP BY l.product_id) g JOIN catalog_product_entity e ON e.entity_id = g.product_id" \
+    "$grouped"
+  expect "every downloadable link file exists" link_files_exist
   if [ "${SEED_SOURCES:-1}" != 0 ]; then
-    expect "sources are amsterdam antwerpen default" \
-      db_is "SELECT GROUP_CONCAT(source_code ORDER BY source_code SEPARATOR ' ') FROM inventory_source" 'amsterdam antwerpen default'
-    expect "stock links are be:Benelux it:Default Stock nl:Benelux" db_is \
-      "SELECT GROUP_CONCAT(CONCAT(c.code, ':', s.name) ORDER BY c.code SEPARATOR ' ') FROM inventory_stock_sales_channel c JOIN inventory_stock s ON s.stock_id = c.stock_id" \
-      'be:Benelux it:Default Stock nl:Benelux'
-    expect "MP-006 has qty 0 in antwerpen and MP-008 has qty 0 in amsterdam" db_is \
-      "SELECT GROUP_CONCAT(CONCAT(sku, ':', source_code, ':', CAST(quantity AS UNSIGNED), ':', status) ORDER BY sku SEPARATOR ' ') FROM inventory_source_item
-       WHERE (sku = 'MP-006' AND source_code = 'antwerpen') OR (sku = 'MP-008' AND source_code = 'amsterdam')" \
-      'MP-006:antwerpen:0:0 MP-008:amsterdam:0:0'
-    expect "shipments come from amsterdam antwerpen (Benelux) and default (it)" db_is \
-      "SELECT GROUP_CONCAT(DISTINCT CONCAT(IF(st.code = 'it', 'it', 'benelux'), ':', iss.source_code) ORDER BY 1 SEPARATOR ' ')
-       FROM inventory_shipment_source iss JOIN sales_shipment sh ON sh.entity_id = iss.shipment_id JOIN store st ON st.store_id = sh.store_id" \
-      'benelux:amsterdam benelux:antwerpen it:default'
+    source_checks
   else
     expect "only the default source (SEED_SOURCES=0)" \
       db_is "SELECT GROUP_CONCAT(source_code SEPARATOR ' ') FROM inventory_source" 'default'
   fi
-  for store in nl be_nl it; do
-    for sku in MP-B01 MP-B02 MP-C01 MP-G01 MP-040; do
+  # The composites and the non-simple products, in the first store view of each website
+  skus="$(jq -rn --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
+    --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" \
+    '[($b[0], $c[0], $g[0])[].sku, ($p[0][] | select((.type // "simple") != "simple") | .sku)] | join(" ")')"
+  stores="$(jq -r '[.[].stores[0].code] | join(" ")' "$FIXTURES/websites.json")"
+  for store in $stores; do
+    for sku in $skus; do
       expect "$sku is in stock in $store" in_stock "$url" "$store" "$sku"
     done
   done
+}
+
+# Checks the sources, stocks, source items and shipment sources of fixtures/inventory.json.
+source_checks() {
+  local sources links items stock_websites
+  sources="$(jq -r '[.sources[].code, "default"] | sort | join(" ")' "$FIXTURES/inventory.json")"
+  links="$(jq -rn --slurpfile i "$FIXTURES/inventory.json" --slurpfile w "$FIXTURES/websites.json" \
+    '[$w[0][].code as $c | "\($c):\(first($i[0].stocks[] | select(.websites | index($c)) | .name) // "Default Stock")"] | sort | join(" ")')"
+  # Only the overrides with qty 0: the seed orders can ship from the others and lower their qty
+  items="$(jq -r '[.source_items.overrides | to_entries[] | .key as $sku | .value | to_entries[] | select(.value == 0)
+    | "\($sku):\(.key):0:0"] | sort | join(" ")' "$FIXTURES/inventory.json")"
+  stock_websites="$(jq -r '[.stocks[] | .websites[] as $w | .sources[] as $s | "(w.code = '\''\($w)'\'' AND iss.source_code = '\''\($s)'\'')"] | join(" OR ")' "$FIXTURES/inventory.json")"
+
+  expect "sources are $sources" \
+    db_is "SELECT GROUP_CONCAT(source_code ORDER BY source_code SEPARATOR ' ') FROM inventory_source" "$sources"
+  expect "stock links are $links" db_is \
+    "SELECT GROUP_CONCAT(CONCAT(c.code, ':', s.name) ORDER BY c.code SEPARATOR ' ') FROM inventory_stock_sales_channel c JOIN inventory_stock s ON s.stock_id = c.stock_id" \
+    "$links"
+  expect "the out-of-stock overrides are $items" db_is \
+    "SELECT GROUP_CONCAT(CONCAT(i.sku, ':', i.source_code, ':', CAST(i.quantity AS UNSIGNED), ':', i.status) ORDER BY CONCAT(i.sku, ':', i.source_code) SEPARATOR ' ')
+     FROM inventory_source_item i WHERE CONCAT(i.sku, ':', i.source_code) IN ($(jq -r '[.source_items.overrides | to_entries[] | .key as $sku | .value | to_entries[] | select(.value == 0) | "'\''\($sku):\(.key)'\''"] | join(",")' "$FIXTURES/inventory.json"))" \
+    "$items"
+  expect "the websites in a seed stock have shipments" db_at_least \
+    "SELECT COUNT(*) FROM sales_shipment sh JOIN store st ON st.store_id = sh.store_id JOIN store_website w ON w.website_id = st.website_id
+     WHERE w.code IN ($(jq -r '[.stocks[].websites[] | "'\''\(.)'\''"] | join(",")' "$FIXTURES/inventory.json"))" 1
+  expect "every shipment of a website in a seed stock comes from a source of that stock" db_is \
+    "SELECT COUNT(*) FROM inventory_shipment_source iss JOIN sales_shipment sh ON sh.entity_id = iss.shipment_id
+     JOIN store st ON st.store_id = sh.store_id JOIN store_website w ON w.website_id = st.website_id
+     WHERE w.code IN ($(jq -r '[.stocks[].websites[] | "'\''\(.)'\''"] | join(",")' "$FIXTURES/inventory.json")) AND NOT ($stock_websites)" 0
 }
 
 # Checks the data that the seed patches of MyParcelNL_DevSeed create.

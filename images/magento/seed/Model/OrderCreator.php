@@ -31,7 +31,7 @@ use MyParcelNL\Magento\Service\Config;
 /**
  * Places one planned order (see OrderPlanner) through Magento's quote and order services, as a checkout does.
  * Invoices processing and complete orders, ships complete ones (from the source ShipmentSource picks), then moves all
- * dates to the planned created_at.
+ * dates to the planned created_at. A complete order that no single source of its stock can ship stays processing.
  * Run it in the frontend area. It sends no email.
  */
 class OrderCreator
@@ -44,6 +44,9 @@ class OrderCreator
 
     /** MyParcel orders that got the rate from the seed, because the carrier returned none. */
     private int $fallbackRates = 0;
+
+    /** @var list<int> ids of complete orders that no single source of their stock could ship */
+    private array $notShipped = [];
 
     /** @var array<string, array<string, mixed>>|null */
     private ?array $addresses = null;
@@ -87,7 +90,7 @@ class OrderCreator
             $this->invoiceOrder->execute($orderId);
         }
         if ($spec['status'] === 'complete') {
-            $this->shipOrder->execute($orderId, [], false, false, null, [], [], $this->shipmentArguments($spec));
+            $this->ship($orderId, $spec);
         }
 
         $this->moveDates($orderId, $spec['created_at']);
@@ -95,23 +98,41 @@ class OrderCreator
         return $orderId;
     }
 
-    /** Null: Magento picks the source. */
-    private function shipmentArguments(array $spec): ?ShipmentCreationArgumentsInterface
+    private function ship(int $orderId, array $spec): void
     {
         if (! CreateInventory::enabled()) {
-            return null;
+            $this->shipOrder->execute($orderId);
+
+            return;
         }
 
-        $available = function (string $sku, string $source): float {
-            foreach ($this->getSourceItemsBySku->execute($sku) as $item) {
-                if ($item->getSourceCode() === $source) {
-                    return (float) $item->getQuantity();
-                }
-            }
+        $inventory = $this->fixtures->inventory();
+        $websites  = $this->fixtures->websites();
+        $available = $this->availableQty(...);
+        $source    = ShipmentSource::pick($inventory, $websites, $spec['store_code'], $spec['items'], $available);
+        if (null === $source && ShipmentSource::usesSeedStock($inventory, $websites, $spec['store_code'])) {
+            $this->notShipped[] = $orderId;
 
-            return 0.0;
-        };
-        $source = ShipmentSource::pick($this->fixtures->inventory(), $this->fixtures->websites(), $spec['store_code'], $spec['items'], $available);
+            return;
+        }
+
+        $this->shipOrder->execute($orderId, [], false, false, null, [], [], $this->shipmentArguments($source));
+    }
+
+    private function availableQty(string $sku, string $source): float
+    {
+        foreach ($this->getSourceItemsBySku->execute($sku) as $item) {
+            if ($item->getSourceCode() === $source) {
+                return (float) $item->getQuantity();
+            }
+        }
+
+        return 0.0;
+    }
+
+    /** Null: Magento picks the source (a website on the Default Stock). */
+    private function shipmentArguments(?string $source): ?ShipmentCreationArgumentsInterface
+    {
         if (null === $source) {
             return null;
         }
@@ -122,6 +143,12 @@ class OrderCreator
         $arguments->setExtensionAttributes($extension);
 
         return $arguments;
+    }
+
+    /** @return list<int> */
+    public function notShipped(): array
+    {
+        return $this->notShipped;
     }
 
     public function fallbackRates(): int

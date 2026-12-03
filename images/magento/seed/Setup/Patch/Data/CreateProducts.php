@@ -9,9 +9,13 @@ use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Model\Product;
 use Magento\Catalog\Model\Product\Attribute\Source\Status;
+use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Downloadable\Api\Data\LinkInterfaceFactory;
+use Magento\Downloadable\Model\Link;
+use Magento\Downloadable\Model\Product\Type as DownloadableType;
 use Magento\Framework\App\Filesystem\DirectoryList;
+use Magento\Framework\File\Uploader;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use MyParcelNL\DevSeed\Model\CatalogScope;
@@ -25,11 +29,7 @@ use MyParcelNL\DevSeed\Model\Fixtures;
  */
 class CreateProducts implements DataPatchInterface
 {
-    public const STOCK    = 1000;
-    public const LINK_DIR = 'downloadable/files/links';
-
-    /** products.json type => Magento type id */
-    private const TYPES = ['simple' => 'simple', 'virtual' => 'virtual', 'downloadable' => 'downloadable'];
+    public const STOCK = 1000;
 
     public function __construct(
         private readonly CatalogScope $scope,
@@ -38,6 +38,7 @@ class CreateProducts implements DataPatchInterface
         private readonly CategoryLinkManagementInterface $categoryLinkManagement,
         private readonly Fixtures $fixtures,
         private readonly LinkInterfaceFactory $linkFactory,
+        private readonly Link $linkModel,
         private readonly Filesystem $filesystem
     ) {
     }
@@ -52,20 +53,19 @@ class CreateProducts implements DataPatchInterface
         return [];
     }
 
+    /** The Magento type id of a products.json entry; no type means simple. */
     public static function typeId(array $fixture): string
     {
-        $type = $fixture['type'] ?? 'simple';
-        if (! isset(self::TYPES[$type])) {
-            throw new \InvalidArgumentException(sprintf('Product %s has type %s, which products.json does not support', $fixture['sku'] ?? '?', $type));
-        }
-
-        return self::TYPES[$type];
-    }
-
-    /** The path below LINK_DIR: Magento puts a file in a folder per first and second letter. */
-    public static function linkFilePath(string $file): string
-    {
-        return sprintf('/%s/%s/%s', $file[0], $file[1], $file);
+        return match ($fixture['type'] ?? 'simple') {
+            'simple'       => Type::TYPE_SIMPLE,
+            'virtual'      => Type::TYPE_VIRTUAL,
+            'downloadable' => DownloadableType::TYPE_DOWNLOADABLE,
+            default        => throw new \InvalidArgumentException(sprintf(
+                'Product %s has type %s, which products.json does not support',
+                $fixture['sku'] ?? '?',
+                $fixture['type']
+            )),
+        };
     }
 
     public function apply(): self
@@ -104,10 +104,8 @@ class CreateProducts implements DataPatchInterface
                 ->setStockData(['qty' => self::STOCK, 'is_in_stock' => 1, 'use_config_manage_stock' => 1])
                 ->setQuantityAndStockStatus(['qty' => self::STOCK, 'is_in_stock' => 1]);
 
-            if ('simple' === $type) {
+            if (Type::TYPE_SIMPLE === $type) {
                 $product->setWeight($fixture['weight_grams'] / 1000);
-            } else {
-                $product->setData('product_has_weight', 0);
             }
             if (isset($fixture['link'])) {
                 $this->addLink($product, $fixture['link']);
@@ -125,9 +123,9 @@ class CreateProducts implements DataPatchInterface
     /** @param array{title: string, file: string} $fixture */
     private function addLink(Product $product, array $fixture): void
     {
-        $path = self::linkFilePath($fixture['file']);
+        $path = Uploader::getDispersionPath($fixture['file']) . '/' . $fixture['file'];
         $this->filesystem->getDirectoryWrite(DirectoryList::MEDIA)
-            ->writeFile(self::LINK_DIR . $path, (string) file_get_contents(__DIR__ . '/../../../files/' . $fixture['file']));
+            ->writeFile($this->linkModel->getBasePath() . $path, (string) file_get_contents(__DIR__ . '/../../../files/' . $fixture['file']));
 
         $link = $this->linkFactory->create();
         $link->setTitle($fixture['title'])
