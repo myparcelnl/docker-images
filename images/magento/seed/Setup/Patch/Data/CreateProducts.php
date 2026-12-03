@@ -53,10 +53,10 @@ class CreateProducts implements DataPatchInterface
         return [];
     }
 
-    /** The Magento type id of a products.json entry; no type means simple. */
+    /** The Magento type id of a products.json entry. */
     public static function typeId(array $fixture): string
     {
-        return match ($fixture['type'] ?? 'simple') {
+        return match ($fixture['type']) {
             'simple'       => Type::TYPE_SIMPLE,
             'virtual'      => Type::TYPE_VIRTUAL,
             'downloadable' => DownloadableType::TYPE_DOWNLOADABLE,

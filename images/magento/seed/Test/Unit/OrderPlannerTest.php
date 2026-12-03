@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\DeliveryOptionsFactory;
+use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
 use MyParcelNL\DevSeed\Model\Fixtures;
 use MyParcelNL\DevSeed\Model\OrderPlanner;
 
@@ -174,7 +174,7 @@ it('never combines age check with morning or evening', function () {
 
 it('plans only simple products', function () {
     $simple = array_column(
-        array_filter((new Fixtures())->products(), fn (array $p): bool => ($p['type'] ?? 'simple') === 'simple'),
+        array_filter((new Fixtures())->products(), fn (array $p): bool => $p['type'] === 'simple'),
         'sku'
     );
 

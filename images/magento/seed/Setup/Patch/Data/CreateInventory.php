@@ -16,11 +16,11 @@ use Magento\InventoryApi\Api\StockSourceLinksSaveInterface;
 use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
 use Magento\InventorySalesApi\Api\Data\SalesChannelInterfaceFactory;
 use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Model\SeedSources;
 
 /**
  * Creates the sources and stocks of fixtures/inventory.json. A stock takes its websites from the Default Stock; a
- * website that no stock names stays there. With SEED_SOURCES=0 it does nothing, so the shop stays in single-source
- * mode. Data patches run once: the value counts only on the first install.
+ * website that no stock names stays there. Does nothing when SeedSources is off.
  */
 class CreateInventory implements DataPatchInterface
 {
@@ -47,14 +47,9 @@ class CreateInventory implements DataPatchInterface
         return [];
     }
 
-    public static function enabled(): bool
-    {
-        return getenv('SEED_SOURCES') !== '0';
-    }
-
     public function apply(): self
     {
-        if (! self::enabled()) {
+        if (! SeedSources::enabled()) {
             return $this;
         }
 

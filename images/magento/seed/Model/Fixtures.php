@@ -30,9 +30,9 @@ class Fixtures
     }
 
     /**
-     * No type means simple. Only simple products have an HS code; a downloadable product has a link to a file in files/.
+     * Only simple products have an HS code; a downloadable product has a link to a file in files/.
      *
-     * @return array<int, array{sku: string, type?: 'simple'|'virtual'|'downloadable', name: string, description: string,
+     * @return array<int, array{sku: string, type: 'simple'|'virtual'|'downloadable', name: string, description: string,
      *     weight_grams: int, price: float, hs_code?: string, attributes: array<string, mixed>,
      *     link?: array{title: string, file: string}}>
      */

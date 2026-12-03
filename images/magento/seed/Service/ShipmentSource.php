@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MyParcelNL\DevSeed\Model;
+namespace MyParcelNL\DevSeed\Service;
 
 /**
  * Picks the source of a seed shipment, as a merchant would in the admin: the first source of the order's stock, by

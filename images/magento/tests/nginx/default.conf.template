@@ -1,3 +1,4 @@
+# Test stack copy of docker-magento docker/config/nginx/templates/default.conf.template. Keep the lines below the same.
 # Magento site for the nginx:alpine web container. TLS ends at Traefik or the load balancer; nginx serves only http.
 # No HTTPS fastcgi_param: Magento's default web/secure/offloader_header is X-Forwarded-Proto, which nginx passes to PHP.
 upstream fastcgi_backend {

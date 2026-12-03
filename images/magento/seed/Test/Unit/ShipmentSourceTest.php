@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Model\ShipmentSource;
+use MyParcelNL\DevSeed\Service\ShipmentSource;
 
 /** Picks with the fixture quantities, minus $used (sku => source => qty already shipped). */
 function pickSource(string $store, array $items, array $used = []): ?string

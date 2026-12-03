@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MyParcelNL\DevSeed\Model;
 
+use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
+
 /**
  * Plans the seed orders as plain arrays: store, customer or guest, address, items, shipping, delivery options,
  * payment, status and date. No Magento dependency, so unit tests run on the host.
@@ -212,7 +214,7 @@ class OrderPlanner
     /** Only simple products: the seed orders need a product that ships. */
     private function products(callable $filter): array
     {
-        $simple = array_filter($this->fixtures->products(), fn (array $p): bool => ($p['type'] ?? 'simple') === 'simple');
+        $simple = array_filter($this->fixtures->products(), fn (array $p): bool => $p['type'] === 'simple');
 
         return array_values(array_filter($simple, $filter));
     }

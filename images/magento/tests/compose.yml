@@ -14,7 +14,7 @@ services:
       - '${WEB_PORT:-8080}:80'
     volumes:
       - web-data:/var/www/html:ro
-      - ../config/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
 
   php:
     image: ${IMAGE:?Set IMAGE to the image under test}
