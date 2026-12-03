@@ -148,6 +148,8 @@ seed_checks() {
   expect "carriers/freeshipping/free_shipping_subtotal = 100" config_is carriers/freeshipping/free_shipping_subtotal 100
   expect "carriers/freeshipping/tax_including = 1" config_is carriers/freeshipping/tax_including 1
   expect "carriers/myparcel/shipping_cost = 24.95" config_is carriers/myparcel/shipping_cost 24.95
+  # The products have weights in kg (general/locale/weight_unit = kgs); the plugin must read them as kilo
+  expect "the plugin reads the weights as kilo" config_is myparcelnl_magento_general/print/weight_indication kilo
   expect "PostNL mailbox is on" config_is myparcelnl_magento_postnl_settings/mailbox/active 1
   expect "PostNL digital stamp is on" config_is myparcelnl_magento_postnl_settings/digital_stamp/active 1
   expect "no delivery date key in DE, FR, IT and US orders" db_is \
