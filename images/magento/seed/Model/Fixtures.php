@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace MyParcelNL\DevSeed\Model;
 
 /**
- * Reads the JSON fixtures of the seed (websites, products, composite products, inventory, addresses, customers,
- * delivery costs matrix).
- * Plain arrays, no Magento dependency, so unit tests run on the host.
+ * Reads the JSON fixtures of the seed. Plain arrays, no Magento dependency, so unit tests run on the host.
  */
 class Fixtures
 {

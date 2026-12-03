@@ -141,9 +141,8 @@ jobs:
           tags: ${{ github.ref == 'refs/heads/main' && format('{0}:ci-{1}-{2}-php{3}', env.IMAGE, github.run_id, matrix.magento, matrix.php) || '' }}
           platforms: ${{ matrix.platform }}
           push-by-digest: 'true'
-          # A registry cache in GHCR, one per pair and platform. Not the Actions cache: its 10 GB limit is shared with
-          # php-xd and wordpress. Only main writes it; a branch run reads it and cannot change it. A failed cache
-          # write does not fail the build.
+          # A registry cache in GHCR, one per pair and platform. Only main writes it; a branch run reads it. A failed
+          # cache write does not fail the build.
           write-cache: 'false'
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.magento }}-php${{ matrix.php }}-${{ matrix.arch }}
           cache-to: ${{ github.ref == 'refs/heads/main' && format('type=registry,ref={0}:buildcache-{1}-php{2}-{3},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', env.IMAGE, matrix.magento, matrix.php, matrix.arch) || '' }}
@@ -315,8 +314,7 @@ jobs:
         shell: bash
         run: bash images/magento/tests/smoke.sh check "$MAGENTO" "$PHP"
 
-      # The quick mode skips the entrypoint edge cases and the plugin modes. They do not depend on the Magento
-      # version, so only the full pair (NO_SEED_MINOR, NO_SEED_PHP) runs them.
+      # Quick mode skips the entrypoint edge cases and the plugin modes.
       - name: 'Smoke test'
         env:
           MAGENTO: ${{ matrix.magento }}

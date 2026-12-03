@@ -26,7 +26,7 @@ use MyParcelNL\Magento\Service\Config;
 /**
  * Sets the store config: country, locale and tax per website, and shipping, payment and MyParcel
  * values on default scope, also the PostNL mailbox and digital stamp that the seed orders use.
- * Prices include tax (21 % NL and BE, 22 % IT) and cross-border trade is on, so a product has
+ * Prices include tax (rates from websites.json) and cross-border trade is on, so a product has
  * the same price in each country.
  */
 class ConfigureStores implements DataPatchInterface
