@@ -40,3 +40,11 @@ it('uses the quantity that is in the source now', function () {
     expect(pickSource('nl', [['MP-005', 1]]))->toBe('amsterdam')
         ->and(pickSource('nl', [['MP-005', 1]], ['MP-005' => ['amsterdam' => 2]]))->toBe('antwerpen');
 });
+
+it('knows which store views use a seed stock', function () {
+    $fixtures = new Fixtures();
+
+    expect(ShipmentSource::usesSeedStock($fixtures->inventory(), $fixtures->websites(), 'nl'))->toBeTrue()
+        ->and(ShipmentSource::usesSeedStock($fixtures->inventory(), $fixtures->websites(), 'be_fr'))->toBeTrue()
+        ->and(ShipmentSource::usesSeedStock($fixtures->inventory(), $fixtures->websites(), 'it'))->toBeFalse();
+});

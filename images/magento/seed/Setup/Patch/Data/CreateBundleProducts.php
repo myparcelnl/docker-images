@@ -6,6 +6,7 @@ namespace MyParcelNL\DevSeed\Setup\Patch\Data;
 
 use Magento\Bundle\Api\Data\LinkInterfaceFactory;
 use Magento\Bundle\Api\Data\OptionInterfaceFactory;
+use Magento\Bundle\Model\Product\Type as BundleType;
 use Magento\Catalog\Api\CategoryLinkManagementInterface;
 use Magento\Catalog\Api\Data\ProductInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
@@ -67,7 +68,7 @@ class CreateBundleProducts implements DataPatchInterface
             ->setName($fixture['name'])
             ->setDescription($fixture['description'])
             ->setShortDescription($fixture['description'])
-            ->setTypeId('bundle')
+            ->setTypeId(BundleType::TYPE_CODE)
             ->setAttributeSetId($this->scope->attributeSetId())
             ->setVisibility(Visibility::VISIBILITY_BOTH)
             ->setStatus(Status::STATUS_ENABLED);

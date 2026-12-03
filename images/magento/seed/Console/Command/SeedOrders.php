@@ -75,6 +75,12 @@ class SeedOrders extends Command
                 $this->orderCreator->fallbackRates()
             ));
         }
+        if ($this->orderCreator->notShipped() !== []) {
+            $output->writeln(sprintf(
+                'Left processing, no single source has every item: order ids %s',
+                implode(', ', $this->orderCreator->notShipped())
+            ));
+        }
 
         return Command::SUCCESS;
     }

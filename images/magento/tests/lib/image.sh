@@ -73,7 +73,8 @@ cmd_check() {
   check "no MyParcelNL psr-4 entry in composer.json" "$image" \
     'test "$(jq "[.autoload[\"psr-4\"] // {} | keys[] | select(test(\"MyParcelNL\"))] | length" composer.json)" = 0'
   check "generated code exists" "$image" 'test -d generated/code'
-  check "the e-book of the seed is in pub/media" "$image" 'test -s pub/media/downloadable/files/links/e/b/ebook-sample.pdf'
+  check "the link files of the seed are in pub/media" "$image" \
+    'for f in $(jq -r ".[].link.file // empty" /var/www/seed/fixtures/products.json); do find pub/media/downloadable/files/links -name "$f" -size +0 | grep -q . || exit 1; done'
   check "the start refuses SEED_SOURCES=yes" "$image" \
     'SEED_SOURCES=yes timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "SEED_SOURCES must be 0 or 1"'
   check "static content for luma pl_PL and backend da_DK" "$image" \
