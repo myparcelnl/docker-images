@@ -8,7 +8,8 @@ on:
         type: boolean
         default: true
 
-  # Mondays after the weekly php-xd build and the wordpress builds that follow it. The magento build can still run.
+  # Mondays after the weekly php-xd build and the wordpress builds that follow it. The magento build of 03:00 can
+  # still run at 09:00; the magento job only deletes versions older than one day, so its images stay.
   schedule:
     - cron: '0 9 * * 1'
 
