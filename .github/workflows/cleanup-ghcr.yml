@@ -8,7 +8,8 @@ on:
         type: boolean
         default: true
 
-  # Mondays after the weekly php-xd build and the wordpress builds that follow it.
+  # Mondays after the weekly php-xd build and the wordpress builds that follow it. The magento build of 03:00 can
+  # still run at 09:00; the magento job only deletes versions older than one day, so its images stay.
   schedule:
     - cron: '0 9 * * 1'
 
@@ -62,5 +63,46 @@ jobs:
           package: wordpress
           delete-untagged: true
           delete-tags: ${{ steps.stale.outputs.tags }}
+          validate: true
+          dry-run: ${{ env.DRY_RUN }}
+
+  magento:
+    runs-on: ubuntu-22.04
+    steps:
+      # Run tags (ci-<run>-…) stay after every run, also after a promote. The "Add the version labels" step of
+      # build-magento.yml and a new build leave untagged images.
+      # The untagged platform images of a tagged multi-platform image are its children: the action keeps them.
+      # buildcache-* tags are the registry cache of build-magento.yml. Each is one image manifest that refers to
+      # its layers, so it keeps them. A new cache leaves the old one untagged, and this step deletes it.
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          package: magento
+          delete-untagged: true
+          delete-tags: '^ci-\d+-'
+          exclude-tags: '^buildcache-'
+          use-regex: true
+          older-than: 1 day
+          validate: true
+          dry-run: ${{ env.DRY_RUN }}
+
+      # Branch tags (<branch>-<magento>-php<php>). The lookahead skips the user tags (<magento>-php<php>,
+      # <minor>-php<php>); a branch name may start with a digit.
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          package: magento
+          delete-tags: '^(?!\d+\.\d+\.\d+(-p\d+)?-php|\d+\.\d+-php|ci-\d+-).+-\d+\.\d+\.\d+(-p\d+)?-php\d+\.\d+$'
+          exclude-tags: '^buildcache-'
+          use-regex: true
+          older-than: 2 weeks
+          validate: true
+          dry-run: ${{ env.DRY_RUN }}
+
+      # Caches of pairs that left versions.json. A run on main writes each active cache every week.
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          package: magento
+          delete-tags: '^buildcache-'
+          use-regex: true
+          older-than: 3 weeks
           validate: true
           dry-run: ${{ env.DRY_RUN }}
