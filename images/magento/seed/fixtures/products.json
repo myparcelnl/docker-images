@@ -465,5 +465,27 @@
       "myparcel_classification": "4909000000",
       "myparcel_digital_stamp": 1
     }
+  },
+  {
+    "sku": "MP-040",
+    "type": "virtual",
+    "name": "Gift card €25 (virtual, not shipped)",
+    "description": "Test product for the MyParcel plugin. A virtual product: the order has no shipment for it.",
+    "weight_grams": 0,
+    "price": 25.0,
+    "attributes": {}
+  },
+  {
+    "sku": "MP-041",
+    "type": "downloadable",
+    "name": "E-book Dutch cooking (download, not shipped)",
+    "description": "Test product for the MyParcel plugin. A downloadable product: the order has no shipment for it.",
+    "weight_grams": 0,
+    "price": 9.95,
+    "attributes": {},
+    "link": {
+      "title": "Download the e-book",
+      "file": "ebook-sample.pdf"
+    }
   }
 ]

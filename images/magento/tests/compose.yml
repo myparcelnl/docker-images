@@ -1,7 +1,7 @@
 # Test stack for the Magento image: web, php, MariaDB and OpenSearch as in docker-magento, without Traefik, Mailpit
 # and Adminer.
 # Set IMAGE, MARIADB_VERSION and OPENSEARCH_VERSION (smoke.sh takes them from versions.json).
-# Optional: WEB_PORT (8080), FULL_URL (http://localhost:<WEB_PORT>), WITH_SEED (1), MAGENTO_CRYPT_KEY, MAGENTO_MODE (production),
+# Optional: WEB_PORT (8080), FULL_URL (http://localhost:<WEB_PORT>), WITH_SEED (1), SEED_SOURCES (1), MAGENTO_CRYPT_KEY, MAGENTO_MODE (production),
 # and the plugin modes PLUGIN_VERSION, SDK_VERSION, PLUGIN_PATH, SDK_PATH, HYVA_MODULE_PATH.
 name: magento-image-test
 
@@ -29,6 +29,7 @@ services:
       BASE_URL: localhost:${WEB_PORT:-8080}
       FULL_URL: ${FULL_URL:-http://localhost:${WEB_PORT:-8080}}
       WITH_SEED: ${WITH_SEED:-1}
+      SEED_SOURCES: ${SEED_SOURCES:-1}
       MAGENTO_CRYPT_KEY: ${MAGENTO_CRYPT_KEY:-}
       MAGENTO_MODE: ${MAGENTO_MODE:-production}
       PLUGIN_VERSION: ${PLUGIN_VERSION:-}

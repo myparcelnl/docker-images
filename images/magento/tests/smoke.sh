@@ -10,6 +10,7 @@
 #                                    PLUGIN_CHECKOUT: plugin checkout for the local checkout check (default: a fresh clone).
 #                                    Without vendor/, the smoke runs composer install in it.
 #                                    WITH_SEED=0 starts without the seed module and skips the seed and plugin mode checks.
+#                                    SEED_SOURCES=0 seeds no extra sources and checks for single-source mode.
 #   smoke.sh labels <image>          Print the plugin and SDK version labels of an image, one key=value per line.
 set -euo pipefail
 

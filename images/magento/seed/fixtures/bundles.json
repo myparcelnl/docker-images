@@ -1,0 +1,76 @@
+[
+  {
+    "sku": "MP-B01",
+    "name": "Gift box novel and shirt 2.2 kg (fixed bundle, ships together)",
+    "description": "Test product for the MyParcel plugin. A bundle with a fixed price and weight. The items ship together in one package.",
+    "price_type": "fixed",
+    "price": 39.95,
+    "weight_type": "fixed",
+    "weight_grams": 2200,
+    "shipment_type": "together",
+    "options": [
+      {
+        "title": "Book",
+        "type": "select",
+        "required": true,
+        "items": [
+          {
+            "sku": "MP-001",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "title": "Shirt",
+        "type": "select",
+        "required": true,
+        "items": [
+          {
+            "sku": "MP-003",
+            "qty": 1
+          },
+          {
+            "sku": "MP-005",
+            "qty": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "sku": "MP-B02",
+    "name": "Party pack beer and headphones (dynamic bundle, ships separately)",
+    "description": "Test product for the MyParcel plugin. A bundle with the price and weight of its items. The items ship separately.",
+    "price_type": "dynamic",
+    "weight_type": "dynamic",
+    "shipment_type": "separately",
+    "options": [
+      {
+        "title": "Beer",
+        "type": "select",
+        "required": true,
+        "items": [
+          {
+            "sku": "MP-002",
+            "qty": 1
+          },
+          {
+            "sku": "MP-004",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "title": "Headphones",
+        "type": "checkbox",
+        "required": false,
+        "items": [
+          {
+            "sku": "MP-012",
+            "qty": 1
+          }
+        ]
+      }
+    ]
+  }
+]

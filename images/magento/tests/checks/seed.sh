@@ -13,11 +13,82 @@ customer_login_works() {
     | grep -qE '^"[A-Za-z0-9._-]+"$'
 }
 
+# True when the product page of the store view shows the product as in stock. Not the GraphQL stock_status: with
+# MSI, Magento gives OUT_OF_STOCK for every bundle outside a cart (InventoryGraphQl StockStatusProvider).
+in_stock() {
+  local request_path page
+  request_path="$(db_value "SELECT u.request_path FROM url_rewrite u JOIN store s ON s.store_id = u.store_id
+    JOIN catalog_product_entity e ON e.entity_id = u.entity_id
+    WHERE u.entity_type = 'product' AND u.metadata IS NULL AND u.redirect_type = 0 AND s.code = '$2' AND e.sku = '$3'")"
+  [ -n "$request_path" ] || return 1
+  # Not curl | grep -q: grep stops at the match, curl then fails on the closed pipe, and pipefail fails the check
+  page="$(curl -sS "$1/$2/$request_path")"
+  grep -q 'class="stock available"' <<<"$page"
+}
+
+# Number of catalog products of the fixtures: products, bundles, grouped, and per configurable the parent and children.
+fixture_product_count() {
+  jq -n --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
+    --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" \
+    '($p[0] | length) + ($b[0] | length) + ($g[0] | length)
+     + ([$c[0][] | 1 + ([.attributes[] | length] | reduce .[] as $n (1; . * $n))] | add // 0)'
+}
+
+# Checks the product types, the composite products and the sources of the seed.
+catalog_checks() {
+  local url="$1" simple types bundles store sku
+  simple="$(jq -n --slurpfile p "$FIXTURES/products.json" --slurpfile c "$FIXTURES/configurables.json" \
+    '([$p[0][] | select((.type // "simple") == "simple")] | length)
+     + ([$c[0][] | [.attributes[] | length] | reduce .[] as $n (1; . * $n)] | add // 0)')"
+  types="$(jq -rn --slurpfile p "$FIXTURES/products.json" --slurpfile b "$FIXTURES/bundles.json" \
+    --slurpfile g "$FIXTURES/grouped.json" --slurpfile c "$FIXTURES/configurables.json" --arg simple "$simple" \
+    '[($p[0] | group_by(.type // "simple") | map({key: (.[0].type // "simple"), value: length}) | from_entries)
+      + {simple: ($simple | tonumber), bundle: ($b[0] | length), grouped: ($g[0] | length), configurable: ($c[0] | length)}
+      | to_entries[] | select(.value > 0) | "\(.key):\(.value)"] | sort | join(" ")')"
+  bundles="$(jq -r '[.[] | "\(.sku):\(.options | length)"] | join(" ")' "$FIXTURES/bundles.json")"
+
+  expect "products per type are $types" db_is \
+    "SELECT GROUP_CONCAT(CONCAT(type_id, ':', n) ORDER BY type_id SEPARATOR ' ') FROM (SELECT type_id, COUNT(*) n FROM catalog_product_entity GROUP BY type_id) t" \
+    "$types"
+  expect "bundle options are $bundles" db_is \
+    "SELECT GROUP_CONCAT(CONCAT(e.sku, ':', n) ORDER BY e.sku SEPARATOR ' ') FROM (SELECT parent_id, COUNT(*) n FROM catalog_product_bundle_option GROUP BY parent_id) o JOIN catalog_product_entity e ON e.entity_id = o.parent_id" \
+    "$bundles"
+  expect "MP-C01 has 6 children" db_is \
+    "SELECT COUNT(*) FROM catalog_product_super_link l JOIN catalog_product_entity e ON e.entity_id = l.parent_id WHERE e.sku = 'MP-C01'" 6
+  expect "MP-G01 links 2 products" db_is \
+    "SELECT COUNT(*) FROM catalog_product_link l JOIN catalog_product_entity e ON e.entity_id = l.product_id
+     JOIN catalog_product_link_type t ON t.link_type_id = l.link_type_id WHERE e.sku = 'MP-G01' AND t.code = 'super'" 2
+  expect "the e-book file exists" in_php 'test -s pub/media/downloadable/files/links/e/b/ebook-sample.pdf'
+  if [ "${SEED_SOURCES:-1}" != 0 ]; then
+    expect "sources are amsterdam antwerpen default" \
+      db_is "SELECT GROUP_CONCAT(source_code ORDER BY source_code SEPARATOR ' ') FROM inventory_source" 'amsterdam antwerpen default'
+    expect "stock links are be:Benelux it:Default Stock nl:Benelux" db_is \
+      "SELECT GROUP_CONCAT(CONCAT(c.code, ':', s.name) ORDER BY c.code SEPARATOR ' ') FROM inventory_stock_sales_channel c JOIN inventory_stock s ON s.stock_id = c.stock_id" \
+      'be:Benelux it:Default Stock nl:Benelux'
+    expect "MP-006 has qty 0 in antwerpen and MP-008 has qty 0 in amsterdam" db_is \
+      "SELECT GROUP_CONCAT(CONCAT(sku, ':', source_code, ':', CAST(quantity AS UNSIGNED), ':', status) ORDER BY sku SEPARATOR ' ') FROM inventory_source_item
+       WHERE (sku = 'MP-006' AND source_code = 'antwerpen') OR (sku = 'MP-008' AND source_code = 'amsterdam')" \
+      'MP-006:antwerpen:0:0 MP-008:amsterdam:0:0'
+    expect "shipments come from amsterdam antwerpen (Benelux) and default (it)" db_is \
+      "SELECT GROUP_CONCAT(DISTINCT CONCAT(IF(st.code = 'it', 'it', 'benelux'), ':', iss.source_code) ORDER BY 1 SEPARATOR ' ')
+       FROM inventory_shipment_source iss JOIN sales_shipment sh ON sh.entity_id = iss.shipment_id JOIN store st ON st.store_id = sh.store_id" \
+      'benelux:amsterdam benelux:antwerpen it:default'
+  else
+    expect "only the default source (SEED_SOURCES=0)" \
+      db_is "SELECT GROUP_CONCAT(source_code SEPARATOR ' ') FROM inventory_source" 'default'
+  fi
+  for store in nl be_nl it; do
+    for sku in MP-B01 MP-B02 MP-C01 MP-G01 MP-040; do
+      expect "$sku is in stock in $store" in_stock "$url" "$store" "$sku"
+    done
+  done
+}
+
 # Checks the data that the seed patches of MyParcelNL_DevSeed create.
 seed_checks() {
   local url="$1" products customers addresses rules store
 
-  products="$(jq length "$FIXTURES/products.json")"
+  products="$(fixture_product_count)"
   customers="$(jq length "$FIXTURES/customers.json")"
   addresses="$(jq length "$FIXTURES/addresses.json")"
   rules="$(jq length "$FIXTURES/delivery-costs.json")"
@@ -50,6 +121,7 @@ seed_checks() {
   expect "every BE, IT and US address has a region" \
     db_is "SELECT COUNT(*) FROM customer_address_entity WHERE country_id IN ('BE', 'IT', 'US') AND region_id IS NULL" 0
   expect "storefront login of the first customer works" customer_login_works "$url"
+  catalog_checks "$url"
   order_checks
 }
 

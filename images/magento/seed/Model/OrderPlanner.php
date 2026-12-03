@@ -209,9 +209,12 @@ class OrderPlanner
             && empty($product['attributes']['myparcel_disable_checkout']);
     }
 
+    /** Only simple products: the seed orders need a product that ships. */
     private function products(callable $filter): array
     {
-        return array_values(array_filter($this->fixtures->products(), $filter));
+        $simple = array_filter($this->fixtures->products(), fn (array $p): bool => ($p['type'] ?? 'simple') === 'simple');
+
+        return array_values(array_filter($simple, $filter));
     }
 
     private function guest(int $index): array

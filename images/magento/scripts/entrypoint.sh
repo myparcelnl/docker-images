@@ -9,6 +9,7 @@ set -euo pipefail
 : "${ADMIN_USER:=admin}"
 : "${ADMIN_PASSWORD:=admin123}"
 : "${WITH_SEED:=1}"
+: "${SEED_SOURCES:=1}"
 : "${PLUGIN_VERSION:=}"
 : "${SDK_VERSION:=}"
 : "${PLUGIN_PATH:=}"
@@ -28,11 +29,15 @@ set -euo pipefail
 : "${MAGENTO_CRYPT_KEY:=}"
 : "${SMTP_HOST:=}"
 FULL_URL="${FULL_URL%/}"
-export BASE_URL FULL_URL MAGENTO_MODE WITH_SEED SMTP_HOST
+export BASE_URL FULL_URL MAGENTO_MODE WITH_SEED SEED_SOURCES SMTP_HOST
 
 case "$MAGENTO_MODE" in
   production | developer) ;;
   *) echo "[entrypoint] ERROR: MAGENTO_MODE must be production or developer, not '$MAGENTO_MODE'" >&2; exit 1 ;;
+esac
+case "$SEED_SOURCES" in
+  0 | 1) ;;
+  *) echo "[entrypoint] ERROR: SEED_SOURCES must be 0 or 1, not '$SEED_SOURCES'" >&2; exit 1 ;;
 esac
 
 scripts=/usr/local/lib/magento-scripts

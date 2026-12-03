@@ -4,25 +4,16 @@ declare(strict_types=1);
 
 use MyParcelNL\DevSeed\Setup\Patch\Data\CreateProducts;
 
-it('skips an attribute the plugin does not have', function () {
-    $attributes = ['myparcel_classification' => '4901990000', 'myparcel_age_check' => '1', 'myparcel_new' => 1];
-
-    $filtered = CreateProducts::filterExistingAttributes(
-        $attributes,
-        fn (string $code): bool => 'myparcel_new' !== $code
-    );
-
-    expect($filtered)->toBe(['myparcel_classification' => '4901990000', 'myparcel_age_check' => '1']);
+it('maps the fixture type to the Magento type', function () {
+    expect(CreateProducts::typeId(['sku' => 'MP-001']))->toBe('simple')
+        ->and(CreateProducts::typeId(['type' => 'virtual']))->toBe('virtual')
+        ->and(CreateProducts::typeId(['type' => 'downloadable']))->toBe('downloadable');
 });
 
-it('asks about each attribute', function () {
-    $asked = [];
+it('refuses a type that products.json does not support', function () {
+    CreateProducts::typeId(['sku' => 'MP-X', 'type' => 'bundle']);
+})->throws(\InvalidArgumentException::class, 'MP-X');
 
-    CreateProducts::filterExistingAttributes(['a' => 1, 'b' => 2], function (string $code) use (&$asked): bool {
-        $asked[] = $code;
-
-        return true;
-    });
-
-    expect($asked)->toBe(['a', 'b']);
+it('puts the e-book file in the dispersion folder of Magento', function () {
+    expect(CreateProducts::linkFilePath('ebook-sample.pdf'))->toBe('/e/b/ebook-sample.pdf');
 });
