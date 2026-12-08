@@ -29,7 +29,7 @@ RUN apt-get update && \
     echo 'deb [signed-by=/usr/share/keyrings/ondrej-php.gpg] https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble main' > /etc/apt/sources.list.d/php.list && \
     apt-get update && \
     xdebug_and_pcov="php${PHP_VERSION}-pcov php${PHP_VERSION}-xdebug" && \
-    if [ "${OPTIONAL_XDEBUG_AND_PCOV}" = 1 ]; then xdebug_and_pcov=$(apt-cache pkgnames "php${PHP_VERSION}-" | grep -E -x "php${PHP_VERSION}-(pcov|xdebug)" || true); fi && \
+    if [ "${OPTIONAL_XDEBUG_AND_PCOV}" = 1 ]; then xdebug_and_pcov=$(apt-cache pkgnames "php${PHP_VERSION}-" | grep -E -x "php${PHP_VERSION}-(pcov|xdebug)" || true); echo "XDebug and pcov packages that the PPA has for PHP ${PHP_VERSION}: ${xdebug_and_pcov:-none}"; fi && \
     # The extensions the official php images compile in come as separate packages here
     apt-get install -y --no-install-recommends \
       php${PHP_VERSION}-cli \

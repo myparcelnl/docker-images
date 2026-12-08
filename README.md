@@ -24,7 +24,7 @@ docker compose build
 
 [View on GitHub Container Registry 📦](https://ghcr.io/myparcelnl/php-xd)
 
-PHP images on Ubuntu 24.04 with php-fpm and php-cli from [Ondřej Surý's PPA](https://launchpad.net/~ondrej/+archive/ubuntu/php), Composer 2 and pcov installed, and XDebug enabled. The 8.6 image has no XDebug and pcov until the PPA has packages for 8.6. Use them for both CLI and web applications. `php-fpm` listens on port 9000.
+PHP images on Ubuntu 24.04 with php-fpm and php-cli from [Ondřej Surý's PPA](https://launchpad.net/~ondrej/+archive/ubuntu/php), Composer 2 and pcov installed, and XDebug enabled. The 8.6 image may lack XDebug and pcov until the PPA has packages for 8.6. Use them for both CLI and web applications. `php-fpm` listens on port 9000.
 
 Every image uses the same base, so switching PHP versions only means switching the tag: `ghcr.io/myparcelnl/php-xd:<version>`.
 
