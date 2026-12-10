@@ -4,7 +4,7 @@ FROM ubuntu:24.04 AS base
 
 ARG PHP_VERSION
 
-LABEL org.opencontainers.image.description='Ubuntu image with php-fpm, composer 2, XDebug and pcov. PHP packages from the ppa:ondrej/php PPA.'
+LABEL org.opencontainers.image.description='Ubuntu image with php-fpm, composer 2, XDebug and pcov. PHP packages from packages.sury.org.'
 
 ENV PHP_VERSION=${PHP_VERSION}
 # Config directory of the active PHP version. Downstream images put their ini files in ${PHP_INI_DIR}/mods-available and run phpenmod.
@@ -15,16 +15,15 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 COPY --from=composer:2.10.2 /usr/bin/composer /usr/bin/composer
 
-# Ondřej Surý's PPA ships every PHP version from 7.4 up, with security fixes backported to the end-of-life versions.
-# It is the same source as packages.sury.org, but Launchpad builds arm64 at the same time as amd64.
-# ondrej-php.gpg is the PPA signing key, fingerprint B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6 (see the PPA page on Launchpad).
-COPY ondrej-php.gpg /usr/share/keyrings/ondrej-php.gpg
+# packages.sury.org (Ondřej Surý) ships every PHP version from 7.4 up for Ubuntu, for amd64 and arm64, with security fixes backported to the end-of-life versions. It replaces the ppa:ondrej/php PPA, which is frozen.
+# deb.sury.org-php.gpg is its signing key from debsuryorg-archive-keyring.deb, fingerprint 15058500A0235D97F5D10063B188E2B695BD4743. The key expires on 2028-02-04: replace the file before then.
+COPY deb.sury.org-php.gpg /usr/share/keyrings/deb.sury.org-php.gpg
 
 RUN apt-get update && \
     apt-get upgrade -y && \
-    # apt needs it to reach the PPA over https
+    # apt needs it to reach the repository over https
     apt-get install -y --no-install-recommends ca-certificates && \
-    echo 'deb [signed-by=/usr/share/keyrings/ondrej-php.gpg] https://ppa.launchpadcontent.net/ondrej/php/ubuntu noble main' > /etc/apt/sources.list.d/php.list && \
+    echo 'deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ noble main' > /etc/apt/sources.list.d/php.list && \
     apt-get update && \
     # The extensions the official php images compile in come as separate packages here
     apt-get install -y --no-install-recommends \
