@@ -5,6 +5,8 @@ declare(strict_types=1);
 use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
 use MyParcelNL\DevSeed\Service\Fixtures;
 use MyParcelNL\DevSeed\Service\OrderPlanner;
+use MyParcelNL\DevSeed\Service\ShipmentSource;
+use MyParcelNL\DevSeed\Service\SourceItems;
 
 function planner(): OrderPlanner
 {
@@ -183,4 +185,74 @@ it('plans only simple products', function () {
             expect($simple)->toContain($sku);
         }
     }
+});
+
+/** The sources that ship the complete orders of $plan, as OrderCreator picks them. */
+function shippedSources(array $plan, Fixtures $fixtures): array
+{
+    $inventory = $fixtures->inventory();
+    $used      = [];
+    $shipped   = [];
+    foreach ($plan as $spec) {
+        if ($spec['status'] !== 'complete') {
+            continue;
+        }
+        $available = fn (string $sku, string $source): float => SourceItems::qty($inventory, $sku, $source) - ($used[$sku][$source] ?? 0);
+        $source    = ShipmentSource::pick($inventory, $fixtures->websites(), $spec['store_code'], $spec['items'], $available);
+        if ($source === null) {
+            continue;
+        }
+        foreach ($spec['items'] as [$sku, $qty]) {
+            $used[$sku][$source] = ($used[$sku][$source] ?? 0) + $qty;
+        }
+        $shipped[$source] = true;
+    }
+
+    return array_keys($shipped);
+}
+
+it('ships from every source of a seed stock, also with another seed and few orders', function (int $count, int $seed) {
+    $shipped = shippedSources(planner()->plan($count, $seed), new Fixtures());
+
+    foreach ((new Fixtures())->inventory()['stocks'] as $stock) {
+        expect($shipped)->toContain(...$stock['sources']);
+    }
+})->with([[200, 2026], [200, 7], [20, 1], [10, 1]]);
+
+it('moves a source order to a store of the stock, with the customer of that website', function () {
+    // fixtures in which every order is on the Default Stock website it
+    $dir = sys_get_temp_dir() . '/seed-fixtures-' . getmypid();
+    @mkdir($dir);
+    foreach (glob(__DIR__ . '/../../fixtures/*.json') as $file) {
+        copy($file, $dir . '/' . basename($file));
+    }
+    $websites = json_decode(file_get_contents($dir . '/websites.json'), true);
+    foreach ($websites as &$website) {
+        foreach ($website['stores'] as &$store) {
+            $store['order_weight'] = $website['code'] === 'it' ? 1 : 0;
+        }
+    }
+    unset($website, $store);
+    file_put_contents($dir . '/websites.json', json_encode($websites));
+
+    $fixtures  = new Fixtures($dir);
+    $plan      = (new OrderPlanner($fixtures, new DeliveryOptionsFactory(), strtotime('2026-11-24 12:00:00 UTC')))->plan(20, 2);
+    $customers = array_column($fixtures->customers(), 'email', 'website');
+    $moved     = array_values(array_filter($plan, fn (array $spec) => $spec['store_code'] !== 'it'));
+
+    expect($moved)->toHaveCount(2)
+        ->and(shippedSources($plan, $fixtures))->toContain('amsterdam', 'antwerpen')
+        ->and(array_column($moved, 'customer_email'))->toContain($customers['nl'], null);
+    foreach ($moved as $spec) {
+        expect($spec['store_code'])->toBe('nl')
+            ->and($spec['status'])->toBe('complete')
+            ->and($spec['shipping'])->toBe('flatrate')
+            ->and($spec['items'])->toHaveCount(1)
+            ->and($spec['items'][0][1])->toBe(1)
+            ->and($spec['customer_email'])->toBeIn([null, $customers['nl']])
+            ->and($spec['guest'] === null)->toBe($spec['customer_email'] !== null);
+    }
+
+    array_map('unlink', glob($dir . '/*.json'));
+    rmdir($dir);
 });

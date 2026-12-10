@@ -8,6 +8,8 @@ namespace MyParcelNL\DevSeed\Service;
  * Plans the seed orders as plain arrays: store, customer or guest, address, items, shipping, delivery options,
  * payment, status and date. No Magento dependency, so unit tests run on the host.
  * The same seed and the same $now give the same plan (mt_srand); about 80 % MyParcel orders, never pickup.
+ * Each source of a seed stock gets a complete order that only it can ship, when the plan has an order without MyParcel
+ * for each source.
  */
 class OrderPlanner
 {
@@ -86,6 +88,8 @@ class OrderPlanner
             $plan[] = $spec;
         }
 
+        $this->addSourceOrders($plan, $customers, $websiteOf);
+
         usort($plan, fn (array $a, array $b) => $a['created_at'] <=> $b['created_at']);
 
         return $plan;
@@ -113,6 +117,81 @@ class OrderPlanner
         }
 
         return $statuses;
+    }
+
+    /**
+     * Gives each source of a seed stock (a stock in inventory.json) a complete flat rate order for one product that only
+     * that source has, on a store of the stock. Takes complete orders first, then other orders without MyParcel. Runs
+     * after the other orders are drawn, so they do not change.
+     *
+     * @param list<array<string, mixed>> $plan
+     * @param array<string, string> $customers website code => customer email
+     * @param array<string, string> $websiteOf store code => website code
+     */
+    private function addSourceOrders(array &$plan, array $customers, array $websiteOf): void
+    {
+        $inventory  = $this->fixtures->inventory();
+        $websites   = $this->fixtures->websites();
+        $candidates = array_keys(array_filter($plan, fn (array $spec) => $spec['shipping'] !== 'myparcel'));
+
+        foreach ($inventory['stocks'] as $stock) {
+            $stores = array_keys(array_filter(
+                $websiteOf,
+                fn (string $store) => ShipmentSource::stockOf($inventory, $websites, $store) === $stock,
+                ARRAY_FILTER_USE_KEY
+            ));
+            if ($stores === []) {
+                continue;
+            }
+
+            // the orders that change least come first
+            $rank = fn (int $index) => [
+                $plan[$index]['status'] === 'complete',
+                in_array($plan[$index]['store_code'], $stores, true),
+                $plan[$index]['shipping'] === 'flatrate',
+                -$index,
+            ];
+            usort($candidates, fn (int $a, int $b) => $rank($b) <=> $rank($a));
+
+            foreach ($stock['sources'] as $source) {
+                $sku   = $this->findSkuOnlyIn($inventory, $source, $stock['sources']);
+                $index = $sku === null ? null : array_shift($candidates);
+                if ($index === null) {
+                    continue;
+                }
+
+                $spec = $plan[$index];
+                if (! in_array($spec['store_code'], $stores, true)) {
+                    $spec['store_code'] = $stores[0];
+                    if ($spec['customer_email'] !== null) {
+                        $spec['customer_email'] = $customers[$websiteOf[$stores[0]]] ?? null;
+                        $spec['guest']          = $spec['customer_email'] === null ? $this->guest($index) : null;
+                    }
+                }
+                // free shipping needs a subtotal of 100
+                $spec['shipping'] = 'flatrate';
+                $spec['status']   = 'complete';
+                $spec['items']    = [[$sku, 1]];
+                $plan[$index]     = $spec;
+            }
+        }
+    }
+
+    /**
+     * The first simple product with stock in $source and none in the other sources of the stock.
+     *
+     * @param list<string> $sources the sources of the stock
+     */
+    private function findSkuOnlyIn(array $inventory, string $source, array $sources): ?string
+    {
+        foreach ($this->products(fn (array $p) => true) as $product) {
+            $qty = fn (string $code) => SourceItems::qty($inventory, $product['sku'], $code);
+            if ($qty($source) > 0 && array_sum(array_map($qty, array_diff($sources, [$source]))) <= 0) {
+                return $product['sku'];
+            }
+        }
+
+        return null;
     }
 
     /** @return array{0: array<int, array{0: string, 1: int}>, 1: array} */
