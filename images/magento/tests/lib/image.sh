@@ -80,6 +80,11 @@ cmd_check() {
     'SEED_SOURCES=yes timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "SEED_SOURCES must be 0 or 1"'
   check "static content for luma pl_PL and backend da_DK" "$image" \
     'test -d pub/static/frontend/Magento/luma/pl_PL && test -d pub/static/adminhtml/Magento/backend/da_DK'
+  check "the deploy marker that the start reads is in pub/static" "$image" 'test -e pub/static/myparcel_deployed.txt'
+  check "the static cleanup of Magento removes the deploy marker" "$image" \
+    'php -r "require \"app/bootstrap.php\"; \Magento\Framework\App\Bootstrap::create(BP, \$_SERVER)->getObjectManager()
+      ->get(\Magento\Framework\App\State\CleanupFiles::class)->clearMaterializedViewFiles();" \
+      && test ! -e pub/static/myparcel_deployed.txt'
   check "no app/etc/env.php" "$image" 'test ! -e app/etc/env.php'
   check "no PayPal Braintree module is enabled" "$image" \
     '! bin/magento module:status | sed -n "/List of enabled modules/,/List of disabled modules/p" | grep -q "^PayPal_Braintree"'

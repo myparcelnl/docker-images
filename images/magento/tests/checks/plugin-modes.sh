@@ -59,6 +59,7 @@ plugin_mode_checks() {
   else
     fail "branch mode"
   fi
+  expect "the first start of a branch deploys the static content" styles_ok "$url/nl/"
   expect "PLUGIN_VERSION wins over a mounted checkout" \
     log_has_since "$since" 'The checkout in /var/www/html/plugins/magento is not used, because PLUGIN_VERSION is set'
   echo "  Branch mode first start took $((SECONDS - start)) s (release: $FIRST_START_TIME s)"
