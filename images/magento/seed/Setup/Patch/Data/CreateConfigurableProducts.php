@@ -21,7 +21,8 @@ use Magento\Eav\Setup\EavSetupFactory;
 use Magento\Framework\Setup\ModuleDataSetupInterface;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use MyParcelNL\DevSeed\Model\CatalogScope;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\ConfigurableChildren;
+use MyParcelNL\DevSeed\Service\Fixtures;
 
 /**
  * Creates the configurable products of fixtures/configurables.json: one simple child per combination of the
@@ -55,40 +56,6 @@ class CreateConfigurableProducts implements DataPatchInterface
         return [];
     }
 
-    /**
-     * One child per combination, in the order of the attributes and their options. The weight comes from the size.
-     *
-     * @return list<array{sku: string, name: string, values: array<string, string>, weight_grams: int, price: float}>
-     */
-    public static function children(array $fixture): array
-    {
-        $combinations = [[]];
-        foreach ($fixture['attributes'] as $code => $labels) {
-            $next = [];
-            foreach ($combinations as $combination) {
-                foreach ($labels as $label) {
-                    $next[] = $combination + [$code => $label];
-                }
-            }
-            $combinations = $next;
-        }
-
-        $baseName = trim((string) preg_replace('/\s*\(.*\)$/', '', $fixture['name']));
-        $children = [];
-        foreach ($combinations as $values) {
-            $weight     = $fixture['weights'][$values['size']];
-            $children[] = [
-                'sku'          => strtoupper($fixture['sku'] . '-' . implode('-', $values)),
-                'name'         => sprintf('%s %s %d g', $baseName, implode(' ', $values), $weight),
-                'values'       => $values,
-                'weight_grams' => $weight,
-                'price'        => $fixture['price'],
-            ];
-        }
-
-        return $children;
-    }
-
     public function apply(): self
     {
         $this->scope->inAdmin(function (): void {
@@ -114,7 +81,7 @@ class CreateConfigurableProducts implements DataPatchInterface
         $taxClassId     = $this->scope->taxClassId();
 
         $childIds = [];
-        foreach (self::children($fixture) as $child) {
+        foreach (ConfigurableChildren::build($fixture) as $child) {
             $product = $this->productFactory->create();
             $product->setSku($child['sku'])
                 ->setName($child['name'])
@@ -127,8 +94,8 @@ class CreateConfigurableProducts implements DataPatchInterface
             $product->setWebsiteIds($websiteIds)
                 ->setTaxClassId($taxClassId)
                 ->setUrlKey(CatalogScope::urlKey($child['name'], $child['sku']))
-                ->setStockData(['qty' => CreateProducts::STOCK, 'is_in_stock' => 1, 'use_config_manage_stock' => 1])
-                ->setQuantityAndStockStatus(['qty' => CreateProducts::STOCK, 'is_in_stock' => 1]);
+                ->setStockData(['qty' => CatalogScope::STOCK, 'is_in_stock' => 1, 'use_config_manage_stock' => 1])
+                ->setQuantityAndStockStatus(['qty' => CatalogScope::STOCK, 'is_in_stock' => 1]);
             foreach ($child['values'] as $code => $label) {
                 $product->setData($code, $optionIds[$code][$label]);
             }

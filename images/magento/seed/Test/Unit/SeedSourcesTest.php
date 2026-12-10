@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\SeedSources;
+use MyParcelNL\DevSeed\Service\SeedSources;
 
 afterEach(fn () => putenv('SEED_SOURCES'));
 

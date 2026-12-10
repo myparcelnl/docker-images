@@ -6,7 +6,7 @@ namespace MyParcelNL\DevSeed\Setup\Patch\Data;
 
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 use MyParcelNL\Magento\Service\Config;
 
 /**

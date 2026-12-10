@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MyParcelNL\DevSeed\Model;
+namespace MyParcelNL\DevSeed\Service;
 
 /**
  * Reads the JSON fixtures of the seed. Plain arrays, no Magento dependency, so unit tests run on the host.
  */
 class Fixtures
 {
-    private string $dir;
+    private readonly string $dir;
 
     // No __DIR__ default: compiled DI would keep the path of the build
     public function __construct(?string $dir = null)

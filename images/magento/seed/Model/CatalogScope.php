@@ -19,15 +19,19 @@ use Magento\Store\Api\WebsiteRepositoryInterface;
 use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Tax\Helper\Data as TaxHelper;
+use MyParcelNL\DevSeed\Service\Fixtures;
 use Psr\Log\LoggerInterface;
 
 /**
  * What every seed product shares: the admin scope, the seed websites, the seed category, the default attribute set
- * and tax class, the URL key format, and the attributes that exist. Used by all product patches.
+ * and tax class, the URL key format, the stock, and the attributes that exist. Used by all product patches.
  */
 class CatalogScope
 {
     public const CATEGORY_NAME = 'MyParcel test products';
+
+    /** The qty of the default source, for every product that has stock. */
+    public const STOCK = 1000;
 
     /** @var array<string, bool> attribute code => exists */
     private array $knownAttributes = [];

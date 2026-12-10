@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
-use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Model\OrderPlanner;
-use MyParcelNL\DevSeed\Setup\Patch\Data\CreateSourceItems;
+use MyParcelNL\DevSeed\Service\Fixtures;
+use MyParcelNL\DevSeed\Service\OrderPlanner;
+use MyParcelNL\DevSeed\Service\SourceItems;
 
 /** The myparcel_* product attribute codes the installed plugin adds in its UpgradeData. */
 function pluginProductAttributeCodes(): array
@@ -24,7 +24,7 @@ function pluginProductAttributeCodes(): array
 function overrideProblems(Fixtures $fixtures): array
 {
     $inventory = $fixtures->inventory();
-    $skus      = CreateSourceItems::stockedSkus($fixtures->products(), $fixtures->configurables());
+    $skus      = SourceItems::listStockedSkus($fixtures->products(), $fixtures->configurables());
     $sources   = array_column($inventory['sources'], 'code');
     $problems  = [];
     foreach ($inventory['source_items']['overrides'] as $sku => $quantities) {

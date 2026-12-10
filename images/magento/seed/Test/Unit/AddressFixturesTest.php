@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use libphonenumber\PhoneNumberUtil;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 
 const FIXTURE_COUNTRIES = ['NL', 'BE', 'DE', 'FR', 'IT', 'US'];
 

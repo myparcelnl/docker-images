@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
-use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Model\OrderPlanner;
+use MyParcelNL\DevSeed\Service\Fixtures;
+use MyParcelNL\DevSeed\Service\OrderPlanner;
 
 function planner(): OrderPlanner
 {

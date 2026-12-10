@@ -16,7 +16,7 @@ use Magento\Catalog\Model\Product\Type\AbstractType;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use MyParcelNL\DevSeed\Model\CatalogScope;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 
 /**
  * Creates the bundle products of fixtures/bundles.json from simple products. A fixed bundle has its own price and

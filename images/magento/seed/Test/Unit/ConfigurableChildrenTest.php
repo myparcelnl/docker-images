@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Setup\Patch\Data\CreateConfigurableProducts;
+use MyParcelNL\DevSeed\Service\ConfigurableChildren;
+use MyParcelNL\DevSeed\Service\Fixtures;
 
 it('makes one child per size and colour', function () {
-    $children = CreateConfigurableProducts::children((new Fixtures())->configurables()[0]);
+    $children = ConfigurableChildren::build((new Fixtures())->configurables()[0]);
 
     expect(array_column($children, 'sku'))->toBe([
         'MP-C01-S-BLACK', 'MP-C01-S-WHITE', 'MP-C01-M-BLACK', 'MP-C01-M-WHITE', 'MP-C01-L-BLACK', 'MP-C01-L-WHITE',

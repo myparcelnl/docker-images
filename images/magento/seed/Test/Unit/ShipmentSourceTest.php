@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 use MyParcelNL\DevSeed\Service\ShipmentSource;
 
 /** Picks with the fixture quantities, minus $used (sku => source => qty already shipped). */

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Setup\Patch\Data\CreateSourceItems;
+use MyParcelNL\DevSeed\Service\Fixtures;
+use MyParcelNL\DevSeed\Service\SourceItems;
 
 it('stocks the products and the configurable children', function () {
     $fixtures = new Fixtures();
-    $skus     = CreateSourceItems::stockedSkus($fixtures->products(), $fixtures->configurables());
+    $skus     = SourceItems::listStockedSkus($fixtures->products(), $fixtures->configurables());
 
     expect($skus)->toContain('MP-001', 'MP-040', 'MP-041', 'MP-C01-S-BLACK', 'MP-C01-L-WHITE')
         ->not->toContain('MP-C01')
@@ -15,7 +15,7 @@ it('stocks the products and the configurable children', function () {
 });
 
 it('applies the overrides per source', function () {
-    $rows = CreateSourceItems::sourceItemRows((new Fixtures())->inventory(), ['MP-006', 'MP-008', 'MP-001']);
+    $rows = SourceItems::buildRows((new Fixtures())->inventory(), ['MP-006', 'MP-008', 'MP-001']);
 
     expect($rows)->toBe([
         ['sku' => 'MP-006', 'source' => 'amsterdam', 'qty' => 1000, 'status' => 1],

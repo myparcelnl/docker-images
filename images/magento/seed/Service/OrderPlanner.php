@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MyParcelNL\DevSeed\Model;
-
-use MyParcelNL\DevSeed\Service\DeliveryOptionsFactory;
+namespace MyParcelNL\DevSeed\Service;
 
 /**
  * Plans the seed orders as plain arrays: store, customer or guest, address, items, shipping, delivery options,
@@ -19,7 +17,7 @@ class OrderPlanner
     private const LASTNAMES  = ['Jansen', 'Bakker', 'Smit', 'Maes', 'Wouters', 'Bianchi', 'Romano', 'Dekker', 'Claes', 'Ricci'];
     private const DAY        = 86400;
 
-    private int $now;
+    private readonly int $now;
 
     public function __construct(
         private readonly Fixtures $fixtures,
