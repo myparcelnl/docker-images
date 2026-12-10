@@ -16,7 +16,7 @@ use Magento\Store\Model\StoreFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\Store\Model\Website;
 use Magento\Store\Model\WebsiteFactory;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 
 /**
  * Creates the websites of fixtures/websites.json with their store groups and store views.

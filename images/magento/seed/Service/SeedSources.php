@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MyParcelNL\DevSeed\Model;
+namespace MyParcelNL\DevSeed\Service;
 
 /**
  * The SEED_SOURCES switch: with 0 the seed creates no sources and stocks, so the shop stays in single-source mode.

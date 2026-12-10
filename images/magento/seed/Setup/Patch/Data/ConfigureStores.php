@@ -20,7 +20,7 @@ use Magento\Tax\Model\ClassModel;
 use Magento\Tax\Model\Config as TaxConfig;
 use Magento\Tax\Model\ResourceModel\Calculation\Rule\CollectionFactory as TaxRuleCollectionFactory;
 use Magento\Tax\Model\ResourceModel\TaxClass\CollectionFactory as TaxClassCollectionFactory;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 use MyParcelNL\Magento\Service\Config;
 
 /**

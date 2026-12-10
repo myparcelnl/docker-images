@@ -9,7 +9,7 @@ use Magento\Framework\App\AreaList;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\App\State;
 use MyParcelNL\DevSeed\Model\OrderCreator;
-use MyParcelNL\DevSeed\Model\OrderPlanner;
+use MyParcelNL\DevSeed\Service\OrderPlanner;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;

@@ -15,8 +15,8 @@ use Magento\InventoryApi\Api\StockRepositoryInterface;
 use Magento\InventoryApi\Api\StockSourceLinksSaveInterface;
 use Magento\InventorySalesApi\Api\Data\SalesChannelInterface;
 use Magento\InventorySalesApi\Api\Data\SalesChannelInterfaceFactory;
-use MyParcelNL\DevSeed\Model\Fixtures;
-use MyParcelNL\DevSeed\Model\SeedSources;
+use MyParcelNL\DevSeed\Service\Fixtures;
+use MyParcelNL\DevSeed\Service\SeedSources;
 
 /**
  * Creates the sources and stocks of fixtures/inventory.json. A stock takes its websites from the Default Stock; a

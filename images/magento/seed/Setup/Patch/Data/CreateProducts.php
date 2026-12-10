@@ -13,13 +13,13 @@ use Magento\Catalog\Model\Product\Type;
 use Magento\Catalog\Model\Product\Visibility;
 use Magento\Downloadable\Api\Data\LinkInterfaceFactory;
 use Magento\Downloadable\Model\Link;
-use Magento\Downloadable\Model\Product\Type as DownloadableType;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\File\Uploader;
 use Magento\Framework\Filesystem;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use MyParcelNL\DevSeed\Model\CatalogScope;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
+use MyParcelNL\DevSeed\Service\ProductType;
 
 /**
  * Creates the simple, virtual and downloadable products of fixtures/products.json in the seed category, in all seed
@@ -29,8 +29,6 @@ use MyParcelNL\DevSeed\Model\Fixtures;
  */
 class CreateProducts implements DataPatchInterface
 {
-    public const STOCK = 1000;
-
     public function __construct(
         private readonly CatalogScope $scope,
         private readonly ProductInterfaceFactory $productFactory,
@@ -53,21 +51,6 @@ class CreateProducts implements DataPatchInterface
         return [];
     }
 
-    /** The Magento type id of a products.json entry. */
-    public static function typeId(array $fixture): string
-    {
-        return match ($fixture['type']) {
-            'simple'       => Type::TYPE_SIMPLE,
-            'virtual'      => Type::TYPE_VIRTUAL,
-            'downloadable' => DownloadableType::TYPE_DOWNLOADABLE,
-            default        => throw new \InvalidArgumentException(sprintf(
-                'Product %s has type %s, which products.json does not support',
-                $fixture['sku'] ?? '?',
-                $fixture['type']
-            )),
-        };
-    }
-
     public function apply(): self
     {
         $this->scope->inAdmin(fn () => $this->createProducts());
@@ -87,7 +70,7 @@ class CreateProducts implements DataPatchInterface
                 continue;
             }
 
-            $type    = self::typeId($fixture);
+            $type    = ProductType::resolve($fixture);
             $product = $this->productFactory->create();
             $product->setSku($fixture['sku'])
                 ->setName($fixture['name'])
@@ -101,8 +84,8 @@ class CreateProducts implements DataPatchInterface
             $product->setWebsiteIds($websiteIds)
                 ->setTaxClassId($taxClassId)
                 ->setUrlKey(CatalogScope::urlKey($fixture['name'], $fixture['sku']))
-                ->setStockData(['qty' => self::STOCK, 'is_in_stock' => 1, 'use_config_manage_stock' => 1])
-                ->setQuantityAndStockStatus(['qty' => self::STOCK, 'is_in_stock' => 1]);
+                ->setStockData(['qty' => CatalogScope::STOCK, 'is_in_stock' => 1, 'use_config_manage_stock' => 1])
+                ->setQuantityAndStockStatus(['qty' => CatalogScope::STOCK, 'is_in_stock' => 1]);
 
             if (Type::TYPE_SIMPLE === $type) {
                 $product->setWeight($fixture['weight_grams'] / 1000);

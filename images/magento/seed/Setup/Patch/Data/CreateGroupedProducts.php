@@ -14,7 +14,7 @@ use Magento\Catalog\Model\Product\Visibility;
 use Magento\Framework\Setup\Patch\DataPatchInterface;
 use Magento\GroupedProduct\Model\Product\Type\Grouped;
 use MyParcelNL\DevSeed\Model\CatalogScope;
-use MyParcelNL\DevSeed\Model\Fixtures;
+use MyParcelNL\DevSeed\Service\Fixtures;
 
 /**
  * Creates the grouped products of fixtures/grouped.json. In the cart a grouped product becomes its simple items, so
