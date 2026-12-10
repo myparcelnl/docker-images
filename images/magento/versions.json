@@ -36,6 +36,6 @@
     "php": ["8.4", "8.5"],
     "mariadb": "12.3",
     "opensearch": "3.10.0",
-    "accepted_advisories": []
+    "accepted_advisories": ["PKSA-f9j7-4qg7-xnh7", "PKSA-b567-hr8h-6y87"]
   }
 ]
