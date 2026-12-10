@@ -14,7 +14,7 @@ customer_login_works() {
 }
 
 # True when the product page of the store view shows the product as in stock. Not the GraphQL stock_status: with
-# MSI, Magento gives OUT_OF_STOCK for every bundle outside a cart (InventoryGraphQl StockStatusProvider).
+# MSI, Magento 2.4.8 gives OUT_OF_STOCK for every bundle outside a cart (InventoryGraphQl StockStatusProvider).
 in_stock() {
   local request_path page
   request_path="$(db_value "SELECT u.request_path FROM url_rewrite u JOIN store s ON s.store_id = u.store_id

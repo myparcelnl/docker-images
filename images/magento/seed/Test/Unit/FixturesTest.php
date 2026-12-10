@@ -39,7 +39,7 @@ function overrideProblems(Fixtures $fixtures): array
     return $problems;
 }
 
-/** The products of products.json without a type, or of type simple. */
+/** The products of products.json of type simple. */
 function simpleProducts(): array
 {
     return array_values(array_filter((new Fixtures())->products(), fn (array $p): bool => $p['type'] === 'simple'));

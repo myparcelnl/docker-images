@@ -99,8 +99,9 @@ COPY --chown=www-data:www-data seed/ /var/www/seed/
 RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
     composer config repositories.seed path /var/www/seed && \
     composer require myparcelnl/magento-dev-seed:@dev && \
-    # The downloadable link files of the seed, in Magento's dispersion folders. The start copies pub/media of the image
-    # into each new volume, so a link also works when restore_env_php makes a shop on a new volume.
+    # The downloadable link files of the seed, in the dispersion folders below Link::getBasePath(), as CreateProducts
+    # writes them. The start copies pub/media of the image into each new volume, so a link also works when
+    # restore_env_php makes a shop on a new volume.
     for f in /var/www/seed/files/*; do \
       n="$(basename "$f")" && \
       d="$(php -r 'require "vendor/autoload.php"; echo Magento\Framework\File\Uploader::getDispersionPath($argv[1]);' "$n")" && \

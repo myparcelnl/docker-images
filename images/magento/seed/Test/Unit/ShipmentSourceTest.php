@@ -28,7 +28,7 @@ it('skips a source that does not have every item', function () {
         ->and(pickSource('be_nl', [['MP-001', 1], ['MP-005', 3]]))->toBe('antwerpen');
 });
 
-it('leaves the source to Magento when no source has every item', function () {
+it('picks no source when no source of the stock has every item', function () {
     expect(pickSource('nl', [['MP-006', 1], ['MP-008', 1]]))->toBeNull();
 });
 

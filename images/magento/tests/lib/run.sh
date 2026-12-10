@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The command run: starts the image in the test stack and runs the checks. Sourced by smoke.sh.
 
-# The default port is 8808: the Traefik dashboard of myparcel-core uses 8080
+# The default port is 8808: a local Traefik often uses 8080 for its dashboard
 cmd_run() {
   local magento="${1:?Usage: smoke.sh run <magento> <php>}" php="${2:?Usage: smoke.sh run <magento> <php>}"
   local image="$IMAGE_NAME:$magento-php$php" port="${WEB_PORT:-8808}" since start
