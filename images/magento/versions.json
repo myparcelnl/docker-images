@@ -8,7 +8,9 @@
       "PKSA-w9tt-7782-78jx",
       "PKSA-kbc7-dq62-pt7d",
       "PKSA-qv5y-crcz-9nxw",
-      "PKSA-t85t-2sdq-9qvz"
+      "PKSA-t85t-2sdq-9qvz",
+      "PKSA-v91r-5yvq-6fb3",
+      "PKSA-nw7t-jkd4-nbqj"
     ]
   },
   {
@@ -16,14 +18,18 @@
     "php": ["8.2", "8.3"],
     "mariadb": "11.8",
     "opensearch": "3.10.0",
-    "accepted_advisories": ["PKSA-w9tt-7782-78jx"]
+    "accepted_advisories": [
+      "PKSA-w9tt-7782-78jx",
+      "PKSA-v91r-5yvq-6fb3",
+      "PKSA-nw7t-jkd4-nbqj"
+    ]
   },
   {
     "magento": "2.4.8-p5",
     "php": ["8.3", "8.4"],
     "mariadb": "11.8",
     "opensearch": "3.10.0",
-    "accepted_advisories": []
+    "accepted_advisories": ["PKSA-v91r-5yvq-6fb3", "PKSA-nw7t-jkd4-nbqj"]
   },
   {
     "magento": "2.4.9",

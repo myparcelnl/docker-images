@@ -143,12 +143,16 @@ CI also runs the unit tests of the seed module. On your machine: `composer insta
 
 Composer does not install a package that has a known security advisory. For each Magento version, `accepted_advisories` in `versions.json` lists the advisory IDs that Composer accepts. A new advisory still stops the build. The Composer audit and `block-insecure` stay on.
 
-| ID                  | Package           | Severity   | Magento              | Reason                                                                                                                                | Accepted   |
-| ------------------- | ----------------- | ---------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| PKSA-w9tt-7782-78jx | league/flysystem  | low        | 2.4.6-p15, 2.4.7-p10 | Magento 2.4.6 and 2.4.7 require `^2.4`. No 2.x release has the fix.                                                                   | 2026-11-24 |
-| PKSA-kbc7-dq62-pt7d | spomky-labs/otphp | high       | 2.4.6-p15            | Only `Magento_TwoFactorAuth` uses this package, and the image disables that module. Magento 2.4.6 requires `^10.0`, which has no fix. | 2026-11-24 |
-| PKSA-qv5y-crcz-9nxw | spomky-labs/otphp | medium     | 2.4.6-p15            | Same as PKSA-kbc7-dq62-pt7d.                                                                                                          | 2026-11-24 |
-| PKSA-t85t-2sdq-9qvz | spomky-labs/otphp | none given | 2.4.6-p15            | Same as PKSA-kbc7-dq62-pt7d.                                                                                                          | 2026-11-24 |
+| ID                  | Package                 | Severity   | Magento                        | Reason                                                                                                                                | Accepted   |
+| ------------------- | ----------------------- | ---------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| PKSA-w9tt-7782-78jx | league/flysystem        | low        | 2.4.6-p15, 2.4.7-p10           | Magento 2.4.6 and 2.4.7 require `^2.4`. No 2.x release has the fix.                                                                   | 2026-11-24 |
+| PKSA-kbc7-dq62-pt7d | spomky-labs/otphp       | high       | 2.4.6-p15                      | Only `Magento_TwoFactorAuth` uses this package, and the image disables that module. Magento 2.4.6 requires `^10.0`, which has no fix. | 2026-11-24 |
+| PKSA-qv5y-crcz-9nxw | spomky-labs/otphp       | medium     | 2.4.6-p15                      | Same as PKSA-kbc7-dq62-pt7d.                                                                                                          | 2026-11-24 |
+| PKSA-t85t-2sdq-9qvz | spomky-labs/otphp       | none given | 2.4.6-p15                      | Same as PKSA-kbc7-dq62-pt7d.                                                                                                          | 2026-11-24 |
+| PKSA-v91r-5yvq-6fb3 | web-token/jwt-framework | none given | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.10 and later have the fix, but not 4.3.0.                                   | 2026-12-10 |
+| PKSA-nw7t-jkd4-nbqj | web-token/jwt-framework | none given | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.9 and later have the fix.                                                   | 2026-12-10 |
+
+An advisory that is published after the build does not stop the start of a stack. Before the start installs a plugin or SDK branch or a checkout, it runs `composer audit` on the lock file of the image and logs each advisory it finds as a warning. Composer then ignores these advisories when it resolves the packages, but `composer audit` still reports them. An advisory in a package that is not in the image still stops the start.
 
 ### Environment variables
 

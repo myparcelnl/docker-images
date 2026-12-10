@@ -62,6 +62,7 @@ cmd_build() {
 cmd_check() {
   local magento="${1:?Usage: smoke.sh check <magento> <php>}" php="${2:?Usage: smoke.sh check <magento> <php>}"
   local image="$IMAGE_NAME:$magento-php$php" advisories compose_env
+  local scripts='. /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_composer-modes.sh'
 
   require_pair "$magento" "$php"
   advisories="$(matrix_value "$magento" '.accepted_advisories // [] | tojson')"
@@ -89,6 +90,29 @@ cmd_check() {
   check "Composer accepts only the advisories in versions.json" "$image" \
     "test \"\$(jq -c '.config.policy.advisories[\"ignore-id\"] // []' composer.json)\" = '$advisories'"
   check "Composer audit and advisory blocking are on" "$image" "$COMPOSER_POLICY_ON"
+  # A fixed ID: the real advisories of the image change over time. Composer audit fails on a wrong ignore-id shape.
+  check "the start allows an advisory of the image without blocking and keeps the accepted ones" "$image" "
+    $scripts && cp composer.json composer.lock /tmp/ && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/composer.json \
+      && jq -e --argjson accepted '$advisories' '.config.policy.advisories[\"ignore-id\"]
+        | .[\"PKSA-0000-0000-0000\"] == {reason: \"Locked in the image\", \"on-block\": true, \"on-audit\": false}
+          and (keys - [\"PKSA-0000-0000-0000\"]) == (\$accepted | sort)' /tmp/composer.json \
+      && COMPOSER=/tmp/composer.json composer audit --locked --format=json | jq -e .advisories"
+  # phpmailer/phpmailer 6.0.0 stands in for a package with a new advisory. The checks run as www-data, without runuser.
+  check "the start logs an advisory of a locked package and lets Composer install that package" "$image" "
+    $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" \
+      && echo '{\"require\":{\"phpmailer/phpmailer\":\"6.0.0\"}}' > composer.json \
+      && echo '{\"packages\":[{\"name\":\"phpmailer/phpmailer\",\"version\":\"v6.0.0\",\"type\":\"library\"}],\"packages-dev\":[]}' > composer.lock \
+      && allow_locked_advisories > log && grep -q 'WARNING: security advisory in a package of the image: PKSA-' log \
+      && composer require --dry-run --no-progress phpmailer/phpmailer:6.0.0"
+  check "the start names the advisories that block a package that is not in the image" "$image" "
+    $scripts && cd \"\$(mktemp -d)\" && echo '{}' > composer.json \
+      && ! composer require --dry-run --no-progress phpmailer/phpmailer:6.0.0 > out 2>&1 \
+      && blocked_advisories out | grep -qE '^PKSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}( |\$)' \
+      && echo 'affected by security advisories (\"GHSA-2x4m-9wpq-hj5x\", \"CVE-2026-1234\")' > other \
+      && test \"\$(blocked_advisories other)\" = 'CVE-2026-1234 GHSA-2x4m-9wpq-hj5x'"
+  check "the start warns when composer audit fails" "$image" "
+    $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" && echo '{' > composer.json \
+      && allow_locked_advisories > log && grep -q 'WARNING: composer audit failed' log"
   check "no repo.magento.com in auth.json or composer.json" "$image" \
     '! grep -qri "repo.magento.com" auth.json composer.json 2>/dev/null'
   # Without a mail server, msmtp must fail on the connection, not on its own options

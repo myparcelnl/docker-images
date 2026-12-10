@@ -61,6 +61,45 @@ sdk_constraint() {
   fi
 }
 
+# Adds advisory IDs (a JSON array) to ignore-id as rules that do not block, so that `composer audit` still reports them.
+allow_advisories() {
+  local ids="$1" file="$2" tmp
+
+  tmp="$(mktemp)"
+  jq --argjson ids "$ids" '
+    .config.policy.advisories["ignore-id"] |= (
+      ((if type == "array" then map({(.): null}) | add else . end) // {})
+      + ($ids | map({(.): {reason: "Locked in the image", "on-block": true, "on-audit": false}}) | add // {})
+    )' "$file" > "$tmp"
+  # cat, not mv: keeps the owner www-data
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+}
+
+# An advisory published after the build blocks the packages of the image when Composer resolves them again.
+# Logs these advisories and stops them from blocking. Composer still blocks a package for any other advisory.
+allow_locked_advisories() {
+  local audit ids
+
+  # composer audit exits with an error also when it finds advisories: only output without "advisories" is a failure
+  audit="$(as_www composer audit --locked --format=json 2>/dev/null || true)"
+  if ! ids="$(jq -ec 'if has("advisories") then [.advisories[]?[]?.advisoryId] | unique else null end' <<<"$audit" 2>/dev/null)"; then
+    log "WARNING: composer audit failed, so Composer can block a package of the image because of a new advisory"
+    return 0
+  fi
+  [ "$ids" != "[]" ] || return 0
+  jq -r '.advisories[]?[]? | "\(.advisoryId) \(.packageName): \(.title)"' <<<"$audit" | while IFS= read -r line; do
+    log "WARNING: security advisory in a package of the image: $line"
+  done
+  allow_advisories "$ids" composer.json
+}
+
+# Prints the advisory IDs in the output of a failed `composer require`, separated by spaces.
+# Reads the quoted list of Composer's message: a repository other than Packagist can use any ID format.
+blocked_advisories() {
+  grep -oE 'security advisories \([^)]*\)' "$1" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | paste -sd ' ' - || true
+}
+
 # Uses a checkout at /var/www/html/plugins/<folder> when its *_PATH is empty. A set *_VERSION wins over the checkout.
 # Detects on composer.json: the vendor/ tmpfs of docker-compose.yml makes empty folders when nothing is mounted.
 detect_checkout() {
@@ -81,7 +120,7 @@ detect_checkout() {
 }
 
 apply_plugin_modes() {
-  local wanted applied="" sdk_required hint=""
+  local wanted applied="" sdk_required hint="" output blocked
 
   detect_checkout PLUGIN_PATH PLUGIN_VERSION magento
   detect_checkout SDK_PATH SDK_VERSION sdk
@@ -111,9 +150,17 @@ apply_plugin_modes() {
   [ -z "$SDK_PATH" ] || add_path_package myparcel-sdk SDK_PATH "$SDK_PATH" "$sdk_required"
   [ -z "$HYVA_MODULE_PATH" ] || add_path_package hyva-checkout-myparcelnl HYVA_MODULE_PATH "$HYVA_MODULE_PATH"
 
+  allow_locked_advisories
+
   log "> composer require ${COMPOSER_PACKAGES[*]}"
-  as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" \
-    || fail "Composer could not install ${COMPOSER_PACKAGES[*]}$hint"
+  output="$(mktemp)"
+  # Needs pipefail (entrypoint.sh): without it, the if reads the exit code of tee
+  if ! as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output"; then
+    blocked="$(blocked_advisories "$output")"
+    [ -z "$blocked" ] || fail "Composer blocks a package that is not in the image, because of the security advisories $blocked. The output above names the package. Change its version in the branch or checkout"
+    fail "Composer could not install ${COMPOSER_PACKAGES[*]}$hint"
+  fi
+  rm -f "$output"
 
   remove_compiled_files
   rm -rf var/cache var/page_cache var/view_preprocessed
