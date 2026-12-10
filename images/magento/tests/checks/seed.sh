@@ -95,14 +95,18 @@ catalog_checks() {
 
 # Checks the sources, stocks, source items and shipment sources of fixtures/inventory.json.
 source_checks() {
-  local sources links items stock_websites
+  local sources links items shipped websites
   sources="$(jq -r '[.sources[].code, "default"] | sort | join(" ")' "$FIXTURES/inventory.json")"
   links="$(jq -rn --slurpfile i "$FIXTURES/inventory.json" --slurpfile w "$FIXTURES/websites.json" \
     '[$w[0][].code as $c | "\($c):\(first($i[0].stocks[] | select(.websites | index($c)) | .name) // "Default Stock")"] | sort | join(" ")')"
   # Only the overrides with qty 0: the seed orders can ship from the others and lower their qty
   items="$(jq -r '[.source_items.overrides | to_entries[] | .key as $sku | .value | to_entries[] | select(.value == 0)
     | "\($sku):\(.key):0:0"] | sort | join(" ")' "$FIXTURES/inventory.json")"
-  stock_websites="$(jq -r '[.stocks[] | .websites[] as $w | .sources[] as $s | "(w.code = '\''\($w)'\'' AND iss.source_code = '\''\($s)'\'')"] | join(" OR ")' "$FIXTURES/inventory.json")"
+  # Each source of a seed stock ships, and a website outside a seed stock ships from the default source
+  shipped="$(jq -rn --slurpfile i "$FIXTURES/inventory.json" --slurpfile w "$FIXTURES/websites.json" \
+    '[($i[0].stocks[] | .name as $n | .sources[] | "\($n):\(.)"),
+      ($w[0][].code | select(IN($i[0].stocks[].websites[]) | not) | "Default Stock:default")] | unique | join(" ")')"
+  websites="$(jq -r '[.[].code] | sort | join(" ")' "$FIXTURES/websites.json")"
 
   expect "sources are $sources" \
     db_is "SELECT GROUP_CONCAT(source_code ORDER BY source_code SEPARATOR ' ') FROM inventory_source" "$sources"
@@ -113,13 +117,16 @@ source_checks() {
     "SELECT GROUP_CONCAT(CONCAT(i.sku, ':', i.source_code, ':', CAST(i.quantity AS UNSIGNED), ':', i.status) ORDER BY CONCAT(i.sku, ':', i.source_code) SEPARATOR ' ')
      FROM inventory_source_item i WHERE CONCAT(i.sku, ':', i.source_code) IN ($(jq -r '[.source_items.overrides | to_entries[] | .key as $sku | .value | to_entries[] | select(.value == 0) | "'\''\($sku):\(.key)'\''"] | join(",")' "$FIXTURES/inventory.json"))" \
     "$items"
-  expect "the websites in a seed stock have shipments" db_at_least \
-    "SELECT COUNT(*) FROM sales_shipment sh JOIN store st ON st.store_id = sh.store_id JOIN store_website w ON w.website_id = st.website_id
-     WHERE w.code IN ($(jq -r '[.stocks[].websites[] | "'\''\(.)'\''"] | join(",")' "$FIXTURES/inventory.json"))" 1
-  expect "every shipment of a website in a seed stock comes from a source of that stock" db_is \
-    "SELECT COUNT(*) FROM inventory_shipment_source iss JOIN sales_shipment sh ON sh.entity_id = iss.shipment_id
+  expect "the shipments come from $shipped" db_is \
+    "SELECT GROUP_CONCAT(DISTINCT CONCAT(s.name, ':', iss.source_code) ORDER BY CONCAT(s.name, ':', iss.source_code) SEPARATOR ' ')
+     FROM inventory_shipment_source iss JOIN sales_shipment sh ON sh.entity_id = iss.shipment_id
      JOIN store st ON st.store_id = sh.store_id JOIN store_website w ON w.website_id = st.website_id
-     WHERE w.code IN ($(jq -r '[.stocks[].websites[] | "'\''\(.)'\''"] | join(",")' "$FIXTURES/inventory.json")) AND NOT ($stock_websites)" 0
+     JOIN inventory_stock_sales_channel c ON c.type = 'website' AND c.code = w.code JOIN inventory_stock s ON s.stock_id = c.stock_id" \
+    "$shipped"
+  expect "the websites $websites have shipments" db_is \
+    "SELECT GROUP_CONCAT(DISTINCT w.code ORDER BY w.code SEPARATOR ' ') FROM sales_shipment sh
+     JOIN store st ON st.store_id = sh.store_id JOIN store_website w ON w.website_id = st.website_id" \
+    "$websites"
 }
 
 # Checks the data that the seed patches of MyParcelNL_DevSeed create.
