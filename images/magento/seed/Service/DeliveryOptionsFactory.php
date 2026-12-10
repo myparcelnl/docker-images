@@ -45,7 +45,7 @@ class DeliveryOptionsFactory
         }
 
         $options = ['carrier' => $carrier];
-        // Without a date the checkout stores no date key. A null date gives the export a drop-off day.
+        // Without a date the checkout stores no date key
         if ($date !== null) {
             $options['date'] = $date . ' 00:00:00.000000';
         }
