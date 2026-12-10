@@ -97,6 +97,8 @@ IMAGE=ghcr.io/myparcelnl/magento:2.4.8-php8.3 MARIADB_VERSION=11.8 OPENSEARCH_VE
 
 Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first install need it.
 
+The shop listens on 127.0.0.1 only, because it has the admin login `admin` / `admin123` and no two-factor authentication. To open it to your network, for example for a phone, set `BIND_ADDRESS=0.0.0.0` and `FULL_URL=http://<address of your computer>:8808`. Magento redirects every other URL to `FULL_URL`.
+
 ### Tags
 
 - `ghcr.io/myparcelnl/magento:<magento>-php<php>`, for example `2.4.8-p5-php8.3`.
