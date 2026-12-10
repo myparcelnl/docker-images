@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Checks of the plugin modes: branch, release, local checkout and a bad branch. Sourced by smoke.sh.
+# Checks of the plugin modes: branch, release, local checkout and a bad branch, and the SDK modes. Sourced by smoke.sh.
 
 plugin_link_is() {
   [ "$(in_php 'readlink -f vendor/myparcelnl/magento')" = "$1" ] && in_php 'test ! -e app/code/MyParcelNL'
@@ -18,13 +18,13 @@ prepare_checkout() {
   fi
 }
 
-# Writes a compose file that mounts CHECKOUT at /var/www/html/plugins/<name> in php and web.
+# Writes a compose file that mounts a checkout (default CHECKOUT) at /var/www/html/plugins/<name> in php and web.
 # compose.yml has a vendor/ tmpfs only for the default names (magento, sdk, hyva-checkout).
 checkout_compose_file() {
-  local file="$SMOKE_TMP/checkout-$1.yml"
+  local file="$SMOKE_TMP/checkout-$1.yml" path="${2:-$CHECKOUT}"
 
   printf 'services:\n  php:\n    volumes:\n      - %s:/var/www/html/plugins/%s\n  web:\n    volumes:\n      - %s:/var/www/html/plugins/%s:ro\n' \
-    "$CHECKOUT" "$1" "$CHECKOUT" "$1" > "$file"
+    "$path" "$1" "$path" "$1" > "$file"
   printf '%s' "$file"
 }
 
@@ -39,13 +39,62 @@ checkout_file_count() {
   find "$CHECKOUT" -path "$CHECKOUT/vendor" -prune -o -type f -print | wc -l | tr -d ' '
 }
 
+sdk_commit_is() {
+  [ -n "$1" ] && [ "$(in_php "composer show --format=json myparcelnl/sdk | jq -r '.source.reference'")" = "$1" ]
+}
+
+# Arguments: the URL, and the SDK version, commit and requirement of the plugin release.
+# Both checks use the commit of that release: a moving SDK branch can drop classes that the plugin release uses.
+sdk_mode_checks() {
+  local url="$1" version="$2" commit="$3" required="$4" sdk checkout="$SMOKE_TMP/sdk" since start
+
+  # dev-main#<commit> installs that commit, also when no branch has it. The start adds the alias only for an
+  # exact requirement; for a range, the developer gives it, as the hint of the start says.
+  sdk="dev-main#$commit"
+  [ "${required%@*}" = "$version" ] || sdk="$sdk as $version"
+  STACK_FILES=()
+  COMPOSE_ENV=("${BASE_ENV[@]}" SDK_VERSION="$sdk")
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  start=$SECONDS
+  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
+  # The release has the same commit: only the version shows the branch
+  if wait_ready "$since" 60 && package_version_is myparcelnl/sdk dev-main && sdk_commit_is "$commit" \
+    && http_ok "$url/nl/"; then
+    pass "SDK branch mode, pinned to the commit of $version"
+  else
+    fail "SDK branch mode, pinned to the commit of $version"
+  fi
+  echo "  SDK branch mode start took $((SECONDS - start)) s"
+
+  if [ ! -d "$checkout" ]; then
+    { git init -q "$checkout" && git -C "$checkout" fetch -q --depth 1 https://github.com/myparcelnl/sdk "$commit" \
+      && git -C "$checkout" checkout -q FETCH_HEAD; } || echo "  Could not get SDK commit $commit" >&2
+  fi
+  STACK_FILES=(-f "$(checkout_compose_file sdk "$checkout")")
+  COMPOSE_ENV=("${BASE_ENV[@]}")
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  start=$SECONDS
+  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
+  if wait_ready "$since" 60 && log_has_since "$since" 'Using the checkout in /var/www/html/plugins/sdk (SDK_PATH)' \
+    && [ "$(in_php 'readlink -f vendor/myparcelnl/sdk')" = /var/www/html/plugins/sdk ] \
+    && package_version_is myparcelnl/sdk "$version" && http_ok "$url/nl/"; then
+    pass "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
+  else
+    fail "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
+  fi
+  echo "  SDK checkout start took $((SECONDS - start)) s"
+}
+
 plugin_mode_checks() {
-  local image="$1" url="http://localhost:$2" release since start state id files
+  local image="$1" url="http://localhost:$2" release since start state id files sdk
 
   release="$(docker image inspect --format '{{ index .Config.Labels "nl.myparcel.plugin.version" }}' "$image")"
   release="${release%%+*}"
 
   expect "empty plugins/<name>/vendor folders keep the release" release_without_checkout "$release"
+  # Read while the stack runs the release: the SDK checks need the SDK of the release
+  sdk="$(in_php "composer show --format=json myparcelnl/sdk | jq -r '.versions[0] + \" \" + .source.reference'
+    jq -r '.require[\"myparcelnl/sdk\"] // empty' vendor/myparcelnl/magento/composer.json")"
 
   prepare_checkout "$image" || echo "  Could not prepare the plugin checkout" >&2
   stack down -v --remove-orphans >/dev/null 2>&1
@@ -121,6 +170,9 @@ plugin_mode_checks() {
     fail "image update keeps the files of the local checkout ($files before, $(checkout_file_count) after)"
   fi
 
+  # shellcheck disable=SC2086 # version, commit and requirement, separated by white space
+  sdk_mode_checks "$url" $sdk
+
   STACK_FILES=()
   COMPOSE_ENV=("${BASE_ENV[@]}")
   stack stop php >/dev/null 2>&1
@@ -145,4 +197,5 @@ plugin_mode_checks() {
   else
     fail "release after a bad branch"
   fi
+
 }
