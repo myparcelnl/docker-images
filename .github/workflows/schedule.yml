@@ -19,6 +19,11 @@ on:
           - php-xd
           - wordpress
 
+permissions:
+  # find-artifact reads the lock artifacts.
+  actions: read
+  contents: read
+
 jobs:
   schedule:
     runs-on: ubuntu-22.04
