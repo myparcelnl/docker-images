@@ -8,6 +8,11 @@ on:
   # Or trigger manually
   workflow_dispatch:
 
+permissions:
+  # Dispatches the build workflows and deletes their lock artifacts.
+  actions: write
+  contents: read
+
 jobs:
   trigger:
     runs-on: ubuntu-22.04
