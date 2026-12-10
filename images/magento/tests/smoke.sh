@@ -6,7 +6,7 @@
 #                                    Start the built image in tests/compose.yml and check the start sequence.
 #                                    --quick: only the checks that depend on the Magento or PHP version (install,
 #                                    seed, pages, admin, one restart). It skips the entrypoint edge cases and plugin modes.
-#                                    WEB_PORT (8080) sets the web port; SMOKE_KEEP=1 keeps the stack afterwards.
+#                                    WEB_PORT (8808) sets the web port; SMOKE_KEEP=1 keeps the stack afterwards.
 #                                    PLUGIN_CHECKOUT: plugin checkout for the local checkout check (default: a fresh clone).
 #                                    Without vendor/, the smoke runs composer install in it.
 #                                    WITH_SEED=0 starts without the seed module and skips the seed and plugin mode checks.
