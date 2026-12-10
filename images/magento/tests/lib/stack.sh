@@ -42,6 +42,14 @@ http_ok() {
   [ "$(curl -sS -o /dev/null -w '%{http_code}' "$1")" = 200 ]
 }
 
+# The page gives 200 also when pub/static is empty, so this follows its stylesheet link.
+styles_ok() {
+  local css
+
+  css="$(curl -fsS --max-time 30 "$1" | grep -oE 'href="[^"]*/css/styles-m\.css"' | head -1 | sed 's/^href="//; s/"$//')"
+  [ -n "$css" ] && http_ok "$css"
+}
+
 config_is() {
   [ "$(config_value "$1")" = "$2" ]
 }

@@ -53,3 +53,7 @@ file_put_contents($file, "<?php\nreturn " . var_export($config, true) . ";\n");
 bin/magento setup:static-content:deploy -f --jobs=4 \
   --theme Magento/luma --theme Magento/backend \
   $(/usr/local/lib/magento-scripts/build/locales.sh)
+
+# The start checks this file: outside production mode, Magento writes deployed_version.txt also without a deploy.
+# Not a dotfile: the static cleanup of Magento (Flush Static Files Cache) must remove it.
+touch pub/static/myparcel_deployed.txt

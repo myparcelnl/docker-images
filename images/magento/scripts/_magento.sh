@@ -159,7 +159,7 @@ compile_when_missing() {
   if [ ! -e generated/metadata/global.php ]; then
     magento setup:di:compile
   fi
-  if [ ! -e pub/static/deployed_version.txt ]; then
+  if [ ! -e pub/static/myparcel_deployed.txt ]; then
     log "> static content deploy"
     as_www /usr/local/lib/magento-scripts/build/static-content-deploy.sh
   fi
