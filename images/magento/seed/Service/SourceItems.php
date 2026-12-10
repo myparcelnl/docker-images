@@ -29,12 +29,18 @@ class SourceItems
      * @param list<string> $skus
      * @return list<array{sku: string, source: string, qty: int, status: int}>
      */
+    /** The qty of $sku in $source: its override in inventory.json, else default_qty. */
+    public static function qty(array $inventory, string $sku, string $source): float|int
+    {
+        return $inventory['source_items']['overrides'][$sku][$source] ?? $inventory['source_items']['default_qty'];
+    }
+
     public static function buildRows(array $inventory, array $skus): array
     {
         $rows = [];
         foreach ($skus as $sku) {
             foreach (array_column($inventory['sources'], 'code') as $source) {
-                $qty    = $inventory['source_items']['overrides'][$sku][$source] ?? $inventory['source_items']['default_qty'];
+                $qty    = self::qty($inventory, $sku, $source);
                 $rows[] = ['sku' => $sku, 'source' => $source, 'qty' => $qty, 'status' => $qty > 0 ? 1 : 0];
             }
         }

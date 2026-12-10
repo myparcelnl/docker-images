@@ -38,7 +38,8 @@ class ShipmentSource
     }
 
     /** @return array{name: string, websites: list<string>, sources: list<string>}|null null: the Default Stock */
-    private static function stockOf(array $inventory, array $websites, string $storeCode): ?array
+    /** The stock of inventory.json that the website of $storeCode is on, or null for the Default Stock. */
+    public static function stockOf(array $inventory, array $websites, string $storeCode): ?array
     {
         foreach ($websites as $website) {
             if (! in_array($storeCode, array_column($website['stores'], 'code'), true)) {
