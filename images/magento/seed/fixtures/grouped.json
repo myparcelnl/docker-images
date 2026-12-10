@@ -1,0 +1,17 @@
+[
+  {
+    "sku": "MP-G01",
+    "name": "Desk set pens and lamp (grouped)",
+    "description": "Test product for the MyParcel plugin. A grouped product: the order has each chosen item as its own line.",
+    "items": [
+      {
+        "sku": "MP-021",
+        "qty": 1
+      },
+      {
+        "sku": "MP-033",
+        "qty": 1
+      }
+    ]
+  }
+]

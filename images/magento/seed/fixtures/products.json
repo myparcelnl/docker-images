@@ -1,0 +1,530 @@
+[
+  {
+    "sku": "MP-001",
+    "type": "simple",
+    "name": "Paperback novel 1 kg (age check off)",
+    "description": "Test product for the MyParcel plugin. The product turns the age check off, also when the settings turn it on.",
+    "weight_grams": 1000,
+    "price": 19.95,
+    "hs_code": "4901990000",
+    "attributes": {
+      "myparcel_classification": "4901990000",
+      "myparcel_age_check": "0"
+    }
+  },
+  {
+    "sku": "MP-002",
+    "type": "simple",
+    "name": "Craft beer six-pack 1 kg (age check on)",
+    "description": "Test product for the MyParcel plugin. The product needs an age check on delivery.",
+    "weight_grams": 1000,
+    "price": 24.95,
+    "hs_code": "2203000100",
+    "attributes": {
+      "myparcel_classification": "2203000100",
+      "myparcel_age_check": "1"
+    }
+  },
+  {
+    "sku": "MP-003",
+    "type": "simple",
+    "name": "Cotton T-shirt 1 kg (age check from settings)",
+    "description": "Test product for the MyParcel plugin. The product has no age check value, so the plugin settings decide.",
+    "weight_grams": 1000,
+    "price": 17.95,
+    "hs_code": "6109100010",
+    "attributes": {
+      "myparcel_classification": "6109100010"
+    }
+  },
+  {
+    "sku": "MP-004",
+    "type": "simple",
+    "name": "Craft beer gift box 2 kg (age check on)",
+    "description": "Test product for the MyParcel plugin. The product needs an age check on delivery.",
+    "weight_grams": 2000,
+    "price": 34.95,
+    "hs_code": "2203000100",
+    "attributes": {
+      "myparcel_classification": "2203000100",
+      "myparcel_age_check": "1"
+    }
+  },
+  {
+    "sku": "MP-005",
+    "type": "simple",
+    "name": "Cotton sweater 500 g (no settings)",
+    "description": "Test product for the MyParcel plugin. The product has no MyParcel settings.",
+    "weight_grams": 500,
+    "price": 14.95,
+    "hs_code": "6110209100",
+    "attributes": {
+      "myparcel_classification": "6110209100"
+    }
+  },
+  {
+    "sku": "MP-006",
+    "type": "simple",
+    "name": "Stainless steel pan 3 kg (no settings)",
+    "description": "Test product for the MyParcel plugin. The product has no MyParcel settings.",
+    "weight_grams": 3000,
+    "price": 59.95,
+    "hs_code": "7323939000",
+    "attributes": {
+      "myparcel_classification": "7323939000"
+    }
+  },
+  {
+    "sku": "MP-007",
+    "type": "simple",
+    "name": "Folding chair 4.5 kg (large format)",
+    "description": "Test product for the MyParcel plugin. The product is large and heavy, for a large format shipment.",
+    "weight_grams": 4500,
+    "price": 89.95,
+    "hs_code": "9401690000",
+    "attributes": {
+      "myparcel_classification": "9401690000"
+    }
+  },
+  {
+    "sku": "MP-008",
+    "type": "simple",
+    "name": "Dumbbell set 10 kg (heavy)",
+    "description": "Test product for the MyParcel plugin. The product is heavy, to test the weight limits of the carriers.",
+    "weight_grams": 10000,
+    "price": 149.0,
+    "hs_code": "9506919000",
+    "attributes": {
+      "myparcel_classification": "9506919000"
+    }
+  },
+  {
+    "sku": "MP-009",
+    "type": "simple",
+    "name": "Kettlebell 20 kg (heavy)",
+    "description": "Test product for the MyParcel plugin. The product is heavy, to test the weight limits of the carriers.",
+    "weight_grams": 20000,
+    "price": 249.0,
+    "hs_code": "9506919000",
+    "attributes": {
+      "myparcel_classification": "9506919000"
+    }
+  },
+  {
+    "sku": "MP-010",
+    "type": "simple",
+    "name": "Laptop 2 kg (no parcel lockers)",
+    "description": "Test product for the MyParcel plugin. The product cannot go to a parcel locker.",
+    "weight_grams": 2000,
+    "price": 899.0,
+    "hs_code": "8471300000",
+    "attributes": {
+      "myparcel_classification": "8471300000",
+      "myparcel_exclude_parcel_lockers": 1
+    }
+  },
+  {
+    "sku": "MP-011",
+    "type": "simple",
+    "name": "Beer tasting box 1 kg (no parcel lockers, age check on)",
+    "description": "Test product for the MyParcel plugin. The product cannot go to a parcel locker and needs an age check on delivery.",
+    "weight_grams": 1000,
+    "price": 29.95,
+    "hs_code": "2203000100",
+    "attributes": {
+      "myparcel_classification": "2203000100",
+      "myparcel_exclude_parcel_lockers": 1,
+      "myparcel_age_check": "1"
+    }
+  },
+  {
+    "sku": "MP-012",
+    "type": "simple",
+    "name": "Wireless headphones 1 kg (priority delivery)",
+    "description": "Test product for the MyParcel plugin. The product turns priority delivery on.",
+    "weight_grams": 1000,
+    "price": 79.0,
+    "hs_code": "8518309500",
+    "attributes": {
+      "myparcel_classification": "8518309500",
+      "myparcel_priority_delivery": 1
+    }
+  },
+  {
+    "sku": "MP-013",
+    "type": "simple",
+    "name": "Craft beer four-pack 1 kg (priority delivery, age check on)",
+    "description": "Test product for the MyParcel plugin. The product turns priority delivery on and needs an age check on delivery.",
+    "weight_grams": 1000,
+    "price": 31.95,
+    "hs_code": "2203000100",
+    "attributes": {
+      "myparcel_classification": "2203000100",
+      "myparcel_priority_delivery": 1,
+      "myparcel_age_check": "1"
+    }
+  },
+  {
+    "sku": "MP-014",
+    "type": "simple",
+    "name": "Tote bag 1 kg (delivery options off)",
+    "description": "Test product for the MyParcel plugin. The product turns the delivery options in the checkout off.",
+    "weight_grams": 1000,
+    "price": 12.95,
+    "hs_code": "6307909800",
+    "attributes": {
+      "myparcel_classification": "6307909800",
+      "myparcel_disable_checkout": 1
+    }
+  },
+  {
+    "sku": "MP-015",
+    "type": "simple",
+    "name": "Hand soap 1 kg (drop-off delay 0 days)",
+    "description": "Test product for the MyParcel plugin. The product has a drop-off delay of 0 days.",
+    "weight_grams": 1000,
+    "price": 9.95,
+    "hs_code": "3401110000",
+    "attributes": {
+      "myparcel_classification": "3401110000",
+      "myparcel_dropoff_delay": "0"
+    }
+  },
+  {
+    "sku": "MP-016",
+    "type": "simple",
+    "name": "Olive oil soap 1 kg (drop-off delay 1 day)",
+    "description": "Test product for the MyParcel plugin. The product has a drop-off delay of 1 day.",
+    "weight_grams": 1000,
+    "price": 10.95,
+    "hs_code": "3401110000",
+    "attributes": {
+      "myparcel_classification": "3401110000",
+      "myparcel_dropoff_delay": "1"
+    }
+  },
+  {
+    "sku": "MP-017",
+    "type": "simple",
+    "name": "Lavender soap 1 kg (drop-off delay 2 days)",
+    "description": "Test product for the MyParcel plugin. The product has a drop-off delay of 2 days.",
+    "weight_grams": 1000,
+    "price": 11.95,
+    "hs_code": "3401110000",
+    "attributes": {
+      "myparcel_classification": "3401110000",
+      "myparcel_dropoff_delay": "2"
+    }
+  },
+  {
+    "sku": "MP-018",
+    "type": "simple",
+    "name": "Eau de toilette 1 kg (drop-off delay 3 days)",
+    "description": "Test product for the MyParcel plugin. The product has a drop-off delay of 3 days.",
+    "weight_grams": 1000,
+    "price": 12.95,
+    "hs_code": "3303009000",
+    "attributes": {
+      "myparcel_classification": "3303009000",
+      "myparcel_dropoff_delay": "3"
+    }
+  },
+  {
+    "sku": "MP-019",
+    "type": "simple",
+    "name": "Roasted coffee beans 1 kg (drop-off delay 5 days)",
+    "description": "Test product for the MyParcel plugin. The product has a drop-off delay of 5 days.",
+    "weight_grams": 1000,
+    "price": 14.95,
+    "hs_code": "0901210000",
+    "attributes": {
+      "myparcel_classification": "0901210000",
+      "myparcel_dropoff_delay": "5"
+    }
+  },
+  {
+    "sku": "MP-020",
+    "type": "simple",
+    "name": "Green tea 1 kg (drop-off delay 14 days)",
+    "description": "Test product for the MyParcel plugin. The product has a drop-off delay of 14 days.",
+    "weight_grams": 1000,
+    "price": 23.95,
+    "hs_code": "0902100000",
+    "attributes": {
+      "myparcel_classification": "0902100000",
+      "myparcel_dropoff_delay": "14"
+    }
+  },
+  {
+    "sku": "MP-021",
+    "type": "simple",
+    "name": "Ballpoint pens 100 g (10 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 10 of these fit in one mailbox package.",
+    "weight_grams": 100,
+    "price": 4.95,
+    "hs_code": "9608109200",
+    "attributes": {
+      "myparcel_classification": "9608109200",
+      "myparcel_fit_in_mailbox": "10"
+    }
+  },
+  {
+    "sku": "MP-022",
+    "type": "simple",
+    "name": "Sunglasses 100 g (does not fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. The product never goes in a mailbox package.",
+    "weight_grams": 100,
+    "price": 59.0,
+    "hs_code": "9004109100",
+    "attributes": {
+      "myparcel_classification": "9004109100",
+      "myparcel_fit_in_mailbox": "101"
+    }
+  },
+  {
+    "sku": "MP-023",
+    "type": "simple",
+    "name": "Pocket book 100 g (1 fits in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 1 of these fits in one mailbox package.",
+    "weight_grams": 100,
+    "price": 4.95,
+    "hs_code": "4901990000",
+    "attributes": {
+      "myparcel_classification": "4901990000",
+      "myparcel_fit_in_mailbox": "100"
+    }
+  },
+  {
+    "sku": "MP-024",
+    "type": "simple",
+    "name": "Cotton socks 250 g (2 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 2 of these fit in one mailbox package.",
+    "weight_grams": 250,
+    "price": 5.95,
+    "hs_code": "6115950000",
+    "attributes": {
+      "myparcel_classification": "6115950000",
+      "myparcel_fit_in_mailbox": "50"
+    }
+  },
+  {
+    "sku": "MP-025",
+    "type": "simple",
+    "name": "Leather belt 300 g (3 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 3 of these fit in one mailbox package.",
+    "weight_grams": 300,
+    "price": 6.95,
+    "hs_code": "4203300000",
+    "attributes": {
+      "myparcel_classification": "4203300000",
+      "myparcel_fit_in_mailbox": "33"
+    }
+  },
+  {
+    "sku": "MP-026",
+    "type": "simple",
+    "name": "USB-C cable 150 g (4 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 4 of these fit in one mailbox package.",
+    "weight_grams": 150,
+    "price": 7.95,
+    "hs_code": "8544429000",
+    "attributes": {
+      "myparcel_classification": "8544429000",
+      "myparcel_fit_in_mailbox": "25"
+    }
+  },
+  {
+    "sku": "MP-027",
+    "type": "simple",
+    "name": "Beaded bracelet 80 g (5 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 5 of these fit in one mailbox package.",
+    "weight_grams": 80,
+    "price": 8.95,
+    "hs_code": "7117190000",
+    "attributes": {
+      "myparcel_classification": "7117190000",
+      "myparcel_fit_in_mailbox": "20"
+    }
+  },
+  {
+    "sku": "MP-028",
+    "type": "simple",
+    "name": "Phone charger 60 g (6 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 6 of these fit in one mailbox package.",
+    "weight_grams": 60,
+    "price": 9.95,
+    "hs_code": "8504403000",
+    "attributes": {
+      "myparcel_classification": "8504403000",
+      "myparcel_fit_in_mailbox": "16"
+    }
+  },
+  {
+    "sku": "MP-029",
+    "type": "simple",
+    "name": "Shampoo bar 40 g (7 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 7 of these fit in one mailbox package.",
+    "weight_grams": 40,
+    "price": 10.95,
+    "hs_code": "3305100000",
+    "attributes": {
+      "myparcel_classification": "3305100000",
+      "myparcel_fit_in_mailbox": "14"
+    }
+  },
+  {
+    "sku": "MP-030",
+    "type": "simple",
+    "name": "Vitamin tablets 30 g (8 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 8 of these fit in one mailbox package.",
+    "weight_grams": 30,
+    "price": 11.95,
+    "hs_code": "2106909800",
+    "attributes": {
+      "myparcel_classification": "2106909800",
+      "myparcel_fit_in_mailbox": "12"
+    }
+  },
+  {
+    "sku": "MP-031",
+    "type": "simple",
+    "name": "Chocolate bar 30 g (9 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 9 of these fit in one mailbox package.",
+    "weight_grams": 30,
+    "price": 12.95,
+    "hs_code": "1806329000",
+    "attributes": {
+      "myparcel_classification": "1806329000",
+      "myparcel_fit_in_mailbox": "11"
+    }
+  },
+  {
+    "sku": "MP-032",
+    "type": "simple",
+    "name": "Gel pen 20 g (20 fit in a mailbox)",
+    "description": "Test product for the MyParcel plugin. 20 of these fit in one mailbox package.",
+    "weight_grams": 20,
+    "price": 23.95,
+    "hs_code": "9608109200",
+    "attributes": {
+      "myparcel_classification": "9608109200",
+      "myparcel_fit_in_mailbox": "5"
+    }
+  },
+  {
+    "sku": "MP-033",
+    "type": "simple",
+    "name": "LED desk lamp 200 g (mailbox fit by weight)",
+    "description": "Test product for the MyParcel plugin. The product has no mailbox fit, so the weight decides if it fits in a mailbox package.",
+    "weight_grams": 200,
+    "price": 8.95,
+    "hs_code": "9405210000",
+    "attributes": {
+      "myparcel_classification": "9405210000",
+      "myparcel_fit_in_mailbox": "0"
+    }
+  },
+  {
+    "sku": "MP-034",
+    "type": "simple",
+    "name": "Rolling papers 100 g (10 fit in a mailbox, age check on)",
+    "description": "Test product for the MyParcel plugin. 10 of these fit in one mailbox package, and the product needs an age check on delivery.",
+    "weight_grams": 100,
+    "price": 6.95,
+    "hs_code": "4813100000",
+    "attributes": {
+      "myparcel_classification": "4813100000",
+      "myparcel_fit_in_mailbox": "10",
+      "myparcel_age_check": "1"
+    }
+  },
+  {
+    "sku": "MP-035",
+    "type": "simple",
+    "name": "Jigsaw puzzle 100 g (1 fits in a mailbox, delivery options off)",
+    "description": "Test product for the MyParcel plugin. 1 of these fits in one mailbox package, and the product turns the delivery options in the checkout off.",
+    "weight_grams": 100,
+    "price": 7.95,
+    "hs_code": "9503007000",
+    "attributes": {
+      "myparcel_classification": "9503007000",
+      "myparcel_fit_in_mailbox": "100",
+      "myparcel_disable_checkout": 1
+    }
+  },
+  {
+    "sku": "MP-036",
+    "type": "simple",
+    "name": "Sports socks 100 g (1 fits in a mailbox, priority delivery)",
+    "description": "Test product for the MyParcel plugin. 1 of these fits in one mailbox package, and the product turns priority delivery on.",
+    "weight_grams": 100,
+    "price": 9.95,
+    "hs_code": "6115950000",
+    "attributes": {
+      "myparcel_classification": "6115950000",
+      "myparcel_fit_in_mailbox": "100",
+      "myparcel_priority_delivery": 1
+    }
+  },
+  {
+    "sku": "MP-037",
+    "type": "simple",
+    "name": "Postcard 20 g (digital stamp)",
+    "description": "Test product for the MyParcel plugin. The product goes as a letter with a digital stamp.",
+    "weight_grams": 20,
+    "price": 2.95,
+    "hs_code": "4909000000",
+    "attributes": {
+      "myparcel_classification": "4909000000",
+      "myparcel_digital_stamp": 1
+    }
+  },
+  {
+    "sku": "MP-038",
+    "type": "simple",
+    "name": "Magazine 50 g (digital stamp)",
+    "description": "Test product for the MyParcel plugin. The product goes as a letter with a digital stamp.",
+    "weight_grams": 50,
+    "price": 3.95,
+    "hs_code": "4902900000",
+    "attributes": {
+      "myparcel_classification": "4902900000",
+      "myparcel_digital_stamp": 1
+    }
+  },
+  {
+    "sku": "MP-039",
+    "type": "simple",
+    "name": "Greeting card set 100 g (digital stamp)",
+    "description": "Test product for the MyParcel plugin. The product goes as a letter with a digital stamp.",
+    "weight_grams": 100,
+    "price": 4.95,
+    "hs_code": "4909000000",
+    "attributes": {
+      "myparcel_classification": "4909000000",
+      "myparcel_digital_stamp": 1
+    }
+  },
+  {
+    "sku": "MP-040",
+    "type": "virtual",
+    "name": "Gift card €25 (virtual, not shipped)",
+    "description": "Test product for the MyParcel plugin. A virtual product: the order has no shipment for it.",
+    "weight_grams": 0,
+    "price": 25.0,
+    "attributes": {}
+  },
+  {
+    "sku": "MP-041",
+    "type": "downloadable",
+    "name": "E-book Dutch cooking (download, not shipped)",
+    "description": "Test product for the MyParcel plugin. A downloadable product: the order has no shipment for it.",
+    "weight_grams": 0,
+    "price": 9.95,
+    "attributes": {},
+    "link": {
+      "title": "Download the e-book",
+      "file": "ebook-sample.pdf"
+    }
+  }
+]

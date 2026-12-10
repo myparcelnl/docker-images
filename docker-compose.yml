@@ -13,3 +13,11 @@ services:
       args:
         WP_VERSION: ${WP_VERSION}
         PHP_VERSION: ${WP_PHP_VERSION}
+
+  magento:
+    image: ghcr.io/myparcelnl/magento:${MAGENTO_VERSION}-php${MAGENTO_PHP_VERSION}
+    build:
+      context: images/magento
+      args:
+        MAGENTO_VERSION: ${MAGENTO_VERSION}
+        PHP_VERSION: ${MAGENTO_PHP_VERSION}
