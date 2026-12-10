@@ -88,7 +88,12 @@ All versions returned by [the WordPress API](https://api.wordpress.org/core/vers
 
 [View on GitHub Container Registry 📦](https://ghcr.io/myparcelnl/magento)
 
-The php container of a Magento Open Source shop with the MyParcel plugin. The image has php-fpm on port 9000, Composer and a Magento that is compiled for production mode. It contains the latest plugin release, the MyParcel seed module and a language pack for each plugin locale. nginx, MariaDB and OpenSearch run in their own containers. The `docker-magento` repository starts the full shop.
+The php container of a Magento Open Source shop with the MyParcel plugin. The image has php-fpm on port 9000, Composer and a Magento that is compiled for production mode. It contains the latest plugin release, the MyParcel seed module and a language pack for each plugin locale. nginx, MariaDB and OpenSearch run in their own containers. The test stack in `images/magento/tests/compose.yml` runs the image with nginx, MariaDB and OpenSearch. Start it with the image tag and the versions from the table below, and open http://localhost:8808:
+
+```shell
+IMAGE=ghcr.io/myparcelnl/magento:2.4.8-php8.3 MARIADB_VERSION=11.8 OPENSEARCH_VERSION=3.10.0 \
+  docker compose -f images/magento/tests/compose.yml up -d
+```
 
 Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first install need it.
 
