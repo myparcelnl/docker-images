@@ -85,7 +85,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # One job per pair. It builds linux/amd64 and linux/arm64 (with QEMU) and pushes one multi-platform image.
-  # name: shows only the matrix values that identify a job. Without it, GitHub lists all 6 matrix values.
+  # name: shows only the matrix values that identify a job. Without it, GitHub lists every matrix value.
   build:
     name: 'build (${{ matrix.magento }}, ${{ matrix.php }})'
     runs-on: ubuntu-24.04
