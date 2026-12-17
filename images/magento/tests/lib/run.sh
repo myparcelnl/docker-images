@@ -49,7 +49,12 @@ cmd_run() {
   expect "MyParcelNL_Magento is enabled" in_php 'bin/magento module:status MyParcelNL_Magento | grep -q "Module is enabled"'
   expect "Magento_TwoFactorAuth is disabled" in_php 'bin/magento module:status Magento_TwoFactorAuth | grep -q "Module is disabled"'
   expect "PayPal_Braintree is disabled" in_php 'bin/magento module:status PayPal_Braintree | grep -q "Module is disabled"'
-  expect "admin config page has the form and no Braintree system.js" config_page_without_braintree "http://localhost:$port"
+  # Not expect: the check prints the failed step to stderr
+  if config_page_without_braintree "http://localhost:$port" >/dev/null; then
+    pass "admin config page has the form and no Braintree system.js"
+  else
+    fail "admin config page has the form and no Braintree system.js"
+  fi
   expect "the Composer policy of the image is back after the plugin install" in_php \
     'diff <(jq -S ".config.policy" /opt/magento/composer.json) <(jq -S ".config.policy" composer.json)'
   expect "admin/captcha/enable = 0" config_is admin/captcha/enable 0

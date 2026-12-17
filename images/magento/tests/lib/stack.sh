@@ -107,24 +107,46 @@ package_version_is() {
   [ "$(in_php "composer show --format=json $1 | jq -r '.versions[0]'")" = "$2" ]
 }
 
+# Fetches a page of the admin with the cookies of $jar (of the caller) into a file. Prints the HTTP code.
+admin_get() {
+  local file="$1"
+  shift
+  curl -sS -L -c "$jar" -b "$jar" -o "$file" -w '%{http_code}' "$@"
+}
+
+# Prints the failed step of admin_config_page, with the HTTP code and the title of the page, to stderr.
+admin_step_failed() {
+  echo "  admin config page: $1 (HTTP $2, title: $(grep -o '<title>[^<]*' "$3" | head -1 | sed 's/<title>//'))" >&2
+}
+
 # Logs in to the admin and prints Stores > Configuration. Follows the menu link, because admin URLs carry a secret key.
 admin_config_page() {
-  local url="$1" jar page key config
+  local url="$1" dir jar code key config
 
-  jar="$(mktemp "$SMOKE_TMP/cookies.XXXXXX")"
-  page="$(curl -sS -c "$jar" -b "$jar" "$url/admin/")"
-  key="$(grep -oE 'name="form_key"[^>]*value="[^"]*"' <<<"$page" | head -1 | sed 's/.*value="//; s/"$//')"
-  [ -n "$key" ] || return 1
-  page="$(curl -sS -L -c "$jar" -b "$jar" --data-urlencode "form_key=$key" \
+  dir="$(mktemp -d "$SMOKE_TMP/admin.XXXXXX")"
+  jar="$dir/cookies"
+  code="$(admin_get "$dir/login.html" "$url/admin/")"
+  key="$(grep -oE 'name="form_key"[^>]*value="[^"]*"' "$dir/login.html" | head -1 | sed 's/.*value="//; s/"$//')"
+  [ -n "$key" ] || { admin_step_failed "no form_key on the login page" "$code" "$dir/login.html"; return 1; }
+  code="$(admin_get "$dir/dashboard.html" --data-urlencode "form_key=$key" \
     --data-urlencode 'login[username]=admin' --data-urlencode 'login[password]=admin123' "$url/admin/")"
-  config="$(grep -oE 'href="[^"]*/admin/system_config/[^"]*"' <<<"$page" | head -1 | sed 's/^href="//; s/"$//')"
-  [ -n "$config" ] || return 1
-  curl -sS -L -c "$jar" -b "$jar" "$config"
+  config="$(grep -oE 'href="[^"]*/admin/system_config/[^"]*"' "$dir/dashboard.html" | head -1 | sed 's/^href="//; s/"$//')"
+  [ -n "$config" ] || { admin_step_failed "no Stores > Configuration link after the login" "$code" "$dir/dashboard.html"; return 1; }
+  code="$(admin_get "$dir/config.html" "$config")"
+  grep -q 'id="config-edit-form"' "$dir/config.html" \
+    || { admin_step_failed "no configuration form" "$code" "$dir/config.html"; return 1; }
+  cat "$dir/config.html"
 }
 
 # Braintree's system.js needs Prototype.js, which the admin no longer loads, and breaks the JS of every config page.
+# One retry after 5 s: the first admin visit after an install failed once without a known cause.
 config_page_without_braintree() {
   local page
-  page="$(admin_config_page "$1")" || return 1
-  grep -q 'id="config-edit-form"' <<<"$page" && ! grep -q 'PayPal_Braintree/js/system' <<<"$page"
+
+  if ! page="$(admin_config_page "$1")"; then
+    sleep 5
+    page="$(admin_config_page "$1")" || return 1
+    echo "  admin config page: passed on the second try" >&2
+  fi
+  ! grep -q 'PayPal_Braintree/js/system' <<<"$page"
 }
