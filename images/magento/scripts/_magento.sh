@@ -12,17 +12,6 @@ database_is_installed() {
   [ -n "$tables" ]
 }
 
-seed_module_enabled() {
-  as_www php -r '$c = require "app/etc/config.php"; exit(empty($c["modules"]["MyParcelNL_DevSeed"]) ? 1 : 0);'
-}
-
-# The plugin install enables all modules, so this runs on every start.
-disable_seed_module() {
-  if [ "$WITH_SEED" != 1 ] && seed_module_enabled; then
-    magento module:disable MyParcelNL_DevSeed
-  fi
-}
-
 # The same modules that the image build disables. config.php of the image already has them disabled.
 disabled_modules() {
   as_www /usr/local/lib/magento-scripts/build/disabled-modules.sh | paste -sd, -
@@ -50,7 +39,7 @@ install_magento() {
     --timezone=Europe/Amsterdam \
     --disable-modules="$(disabled_modules)"
   apply_admin_settings
-  seed_orders
+  run_first_install_command
   # Last: without it, the next start stops instead of reporting a half-installed shop as ready
   set_config "$INSTALL_MARKER" 1
 }
@@ -71,14 +60,11 @@ apply_admin_settings() {
   set_config admin/security/session_lifetime 86400
 }
 
-seed_orders() {
-  local commands
-
-  [ "$WITH_SEED" = 1 ] || return 0
-  commands="$(as_www php bin/magento list --raw)"
-  if grep -q '^myparcel:seed:orders ' <<<"$commands"; then
-    magento myparcel:seed:orders --count=200
-  fi
+# For example a seed command. A failure stops the start before the install marker is set.
+run_first_install_command() {
+  [ -n "$FIRST_INSTALL_COMMAND" ] || return 0
+  log "> $FIRST_INSTALL_COMMAND"
+  as_www bash -c "$FIRST_INSTALL_COMMAND" || fail "FIRST_INSTALL_COMMAND failed: $FIRST_INSTALL_COMMAND"
 }
 
 upgrade_magento() {

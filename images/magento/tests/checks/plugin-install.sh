@@ -101,7 +101,9 @@ plugin_install_checks() {
   prepare_checkout "$image" || echo "  Could not prepare the plugin checkout" >&2
   stack down -v --remove-orphans >/dev/null 2>&1
   STACK_FILES=(-f "$(checkout_compose_file magento)")
-  COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_VERSION=dev-main)
+  # Also a first install without extras: an empty plugins/extra/smoke and empty settings
+  mkdir -p "$SMOKE_TMP/no-extra"
+  COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_VERSION=dev-main EXTRA_PACKAGES= FIRST_INSTALL_COMMAND= EXTRA_PACKAGE_SOURCE="$SMOKE_TMP/no-extra")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
@@ -111,6 +113,8 @@ plugin_install_checks() {
     fail "plugin from a branch"
   fi
   expect "the first start of a branch deploys the static content" styles_ok "$url/"
+  expect "a first install without extras installs no extra package and runs no command" in_php \
+    '! jq -e ".require[\"psr/link\"]" composer.json && test ! -e vendor/myparcelnl/smoke-extra-package && test ! -e var/first-install-command-ran'
   expect "PLUGIN_VERSION wins over a mounted checkout" \
     log_has_since "$since" 'The checkout in /var/www/html/plugins/magento is not used, because PLUGIN_VERSION is set'
   echo "  Branch first start took $((SECONDS - start)) s (release: $FIRST_START_TIME s)"

@@ -32,6 +32,9 @@ services:
       SDK_VERSION: ${SDK_VERSION:-}
       PLUGIN_PATH: ${PLUGIN_PATH:-}
       SDK_PATH: ${SDK_PATH:-}
+      # A `-` default, not `:-`: a check sets them empty to test a shop without extras
+      EXTRA_PACKAGES: ${EXTRA_PACKAGES-psr/link}
+      FIRST_INSTALL_COMMAND: ${FIRST_INSTALL_COMMAND-touch var/first-install-command-ran}
       DB_HOST: db
       DB_NAME: magento
       DB_USER: magento
@@ -54,6 +57,7 @@ services:
       start_interval: 5s
     volumes:
       - web-data:/var/www/html
+      - ${EXTRA_PACKAGE_SOURCE:-./fixtures/extra-package}:/var/www/html/plugins/extra/smoke:ro
     # Empty vendor/ in each checkout: setup:di:compile loads the checkout's own vendor/ and fails.
     tmpfs:
       - /var/www/html/plugins/magento/vendor

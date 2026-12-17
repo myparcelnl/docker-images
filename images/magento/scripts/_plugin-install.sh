@@ -1,12 +1,14 @@
 # Installs the plugin and the SDK from a release, a branch (Composer vcs repository) or a local checkout (Composer path
-# repository), and the seed module when one is mounted. The marker in the volume holds the hash of the installed choice.
+# repository), plus EXTRA_PACKAGES and the packages in plugins/extra. The marker in the volume holds the hash of the
+# installed choice.
 PLUGIN_INSTALL_MARKER=/var/www/html/.plugin-install-applied
 PLUGIN_INSTALL_CHANGED=0
-SEED_PATH=""
+EXTRA_PATHS=()
 COMPOSER_PACKAGES=()
 
 plugin_install_hash() {
-  printf '%s\n' "$PLUGIN_VERSION" "$SDK_VERSION" "$PLUGIN_PATH" "$SDK_PATH" "$SEED_PATH" | sha256sum | cut -d' ' -f1
+  printf '%s\n' "$PLUGIN_VERSION" "$SDK_VERSION" "$PLUGIN_PATH" "$SDK_PATH" "$EXTRA_PACKAGES" "${EXTRA_PATHS[@]}" \
+    | sha256sum | cut -d' ' -f1
 }
 
 # composer.json and vendor/ hold the previous choice. The copy of the image has neither.
@@ -141,10 +143,16 @@ detect_checkout() {
   log "Using the checkout in $path ($variable)"
 }
 
-detect_seed() {
-  [ -f /var/www/html/plugins/seed/composer.json ] || return 0
-  SEED_PATH=/var/www/html/plugins/seed
-  log "Using the seed module in $SEED_PATH"
+# Each folder in /var/www/html/plugins/extra with a composer.json becomes a path package, for example a seed module.
+detect_extra_packages() {
+  local path
+
+  for path in /var/www/html/plugins/extra/*/; do
+    path="${path%/}"
+    [ -f "$path/composer.json" ] || continue
+    EXTRA_PATHS+=("$path")
+    log "Using the extra package in $path"
+  done
 }
 
 # The config.php of the image does not have the new modules.
@@ -154,11 +162,11 @@ enable_modules() {
 }
 
 install_plugin() {
-  local wanted applied="" sdk_required="" hint="" output
+  local wanted applied="" sdk_required="" hint="" output path extra
 
   detect_checkout PLUGIN_PATH PLUGIN_VERSION magento
   detect_checkout SDK_PATH SDK_VERSION sdk
-  detect_seed
+  detect_extra_packages
 
   [ -z "$PLUGIN_VERSION" ] || [ -z "$PLUGIN_PATH" ] || fail "Set PLUGIN_VERSION or PLUGIN_PATH, not both"
   [ -z "$SDK_VERSION" ] || [ -z "$SDK_PATH" ] || fail "Set SDK_VERSION or SDK_PATH, not both"
@@ -187,7 +195,11 @@ install_plugin() {
   fi
   [ -z "$SDK_VERSION" ] || add_vcs_package myparcel-sdk https://github.com/myparcelnl/sdk myparcelnl/sdk "$(sdk_constraint "$sdk_required")"
   [ -z "$SDK_PATH" ] || add_path_package myparcel-sdk SDK_PATH "$SDK_PATH" "$sdk_required"
-  [ -z "$SEED_PATH" ] || add_path_package myparcel-seed SEED_PATH "$SEED_PATH"
+  for path in "${EXTRA_PATHS[@]}"; do
+    add_path_package "extra-$(basename "$path")" plugins/extra "$path"
+  done
+  read -ra extra <<<"$EXTRA_PACKAGES"
+  COMPOSER_PACKAGES+=("${extra[@]}")
 
   log "> composer require ${COMPOSER_PACKAGES[*]}"
   output="$(mktemp)"
@@ -205,7 +217,7 @@ check_checkout_vendors() {
   local path
 
   [ "$MAGENTO_MODE" = production ] && [ ! -e generated/metadata/global.php ] || return 0
-  for path in "$PLUGIN_PATH" "$SEED_PATH"; do
+  for path in "$PLUGIN_PATH" "${EXTRA_PATHS[@]}"; do
     if [ -n "$path" ] && [ -n "$(ls -A "$path/vendor" 2>/dev/null)" ]; then
       fail "$path/vendor is not empty, and setup:di:compile loads it. Mount an empty folder over it in the php container (compose: tmpfs: [$path/vendor])"
     fi

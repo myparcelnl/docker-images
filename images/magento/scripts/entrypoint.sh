@@ -8,12 +8,12 @@ set -euo pipefail
 : "${MAGENTO_MODE:=production}"
 : "${ADMIN_USER:=admin}"
 : "${ADMIN_PASSWORD:=admin123}"
-: "${WITH_SEED:=1}"
-: "${SEED_SOURCES:=1}"
 : "${PLUGIN_VERSION:=}"
 : "${SDK_VERSION:=}"
 : "${PLUGIN_PATH:=}"
 : "${SDK_PATH:=}"
+: "${EXTRA_PACKAGES:=}"
+: "${FIRST_INSTALL_COMMAND:=}"
 : "${DB_HOST:=db}"
 : "${DB_PORT:=3306}"
 : "${DB_NAME:=magento}"
@@ -23,15 +23,11 @@ set -euo pipefail
 : "${OPENSEARCH_PORT:=9200}"
 : "${SMTP_HOST:=}"
 FULL_URL="${FULL_URL%/}"
-export BASE_URL FULL_URL MAGENTO_MODE WITH_SEED SEED_SOURCES SMTP_HOST
+export BASE_URL FULL_URL MAGENTO_MODE SMTP_HOST
 
 case "$MAGENTO_MODE" in
   production | developer) ;;
   *) echo "[entrypoint] ERROR: MAGENTO_MODE must be production or developer, not '$MAGENTO_MODE'" >&2; exit 1 ;;
-esac
-case "$SEED_SOURCES" in
-  0 | 1) ;;
-  *) echo "[entrypoint] ERROR: SEED_SOURCES must be 0 or 1, not '$SEED_SOURCES'" >&2; exit 1 ;;
 esac
 
 scripts=/usr/local/lib/magento-scripts
@@ -57,7 +53,6 @@ wait_for_mariadb
 wait_for_opensearch
 sync_code
 install_plugin
-disable_seed_module
 
 if ! database_is_installed; then
   install_magento
