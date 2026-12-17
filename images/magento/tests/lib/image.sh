@@ -49,7 +49,7 @@ cmd_check() {
   check "no compiled code and no static content" "$image" \
     'test ! -e generated/metadata/global.php && test -z "$(ls -A pub/static | grep -vx .htaccess)"'
   check "the language packs of locales.sh" "$image" \
-    'composer show community-engineering/language-nl_nl && composer show community-engineering/language-fr_fr && composer show community-engineering/language-it_it'
+    'for locale in $(/usr/local/lib/magento-scripts/build/locales.sh | grep -vx en_US); do composer show "community-engineering/language-${locale,,}" || exit 1; done'
   check "the start refuses the default admin password on a public FULL_URL" "$image" \
     'FULL_URL=https://shop.example.com timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "is not a local address"'
   check "local and public FULL_URL hosts" "$image" \
