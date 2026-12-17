@@ -1,6 +1,8 @@
 # Install, upgrade and configuration steps of the start sequence. Run in /var/www/html.
 
 INSTALL_MARKER=dev/myparcel_image/install_complete
+# admin:user:create stops when the email of the existing user is different
+ADMIN_EMAIL=admin@example.com
 UPGRADED=0
 
 # Returns 0 when the database has Magento tables. Stops the start when the query fails.
@@ -14,19 +16,10 @@ seed_module_enabled() {
   as_www php -r '$c = require "app/etc/config.php"; exit(empty($c["modules"]["MyParcelNL_DevSeed"]) ? 1 : 0);'
 }
 
-# A code sync restores config.php from the image, so this runs on every start.
+# The plugin install enables all modules, so this runs on every start.
 disable_seed_module() {
   if [ "$WITH_SEED" != 1 ] && seed_module_enabled; then
     magento module:disable MyParcelNL_DevSeed
-  fi
-}
-
-opensearch_host() {
-  # Magento takes the scheme from the host name and uses http without one
-  if [ "$OPENSEARCH_SCHEME" = https ]; then
-    printf 'https://%s' "$OPENSEARCH_HOST"
-  else
-    printf '%s' "$OPENSEARCH_HOST"
   fi
 }
 
@@ -36,37 +29,26 @@ disabled_modules() {
 }
 
 install_magento() {
-  local args=(
-    --db-host="$DB_HOST:$DB_PORT"
-    --db-name="$DB_NAME"
-    --db-user="$DB_USER"
-    --db-password="$DB_PASSWORD"
-    --search-engine=opensearch
-    --opensearch-host="$(opensearch_host)"
-    --opensearch-port="$OPENSEARCH_PORT"
-    --opensearch-index-prefix="$OPENSEARCH_INDEX_PREFIX"
-    --base-url="$FULL_URL/"
-    --use-rewrites=1
-    --backend-frontname=admin
-    --admin-user="$ADMIN_USER"
-    --admin-password="$ADMIN_PASSWORD"
-    --admin-email=admin@example.com
-    --admin-firstname=Admin
-    --admin-lastname=MyParcel
-    --language=en_US
-    --currency=EUR
-    --timezone=Europe/Amsterdam
+  magento setup:install \
+    --db-host="$DB_HOST:$DB_PORT" \
+    --db-name="$DB_NAME" \
+    --db-user="$DB_USER" \
+    --db-password="$DB_PASSWORD" \
+    --search-engine=opensearch \
+    --opensearch-host="$OPENSEARCH_HOST" \
+    --opensearch-port="$OPENSEARCH_PORT" \
+    --base-url="$FULL_URL/" \
+    --use-rewrites=1 \
+    --backend-frontname=admin \
+    --admin-user="$ADMIN_USER" \
+    --admin-password="$ADMIN_PASSWORD" \
+    --admin-email="$ADMIN_EMAIL" \
+    --admin-firstname=Admin \
+    --admin-lastname=MyParcel \
+    --language=en_US \
+    --currency=EUR \
+    --timezone=Europe/Amsterdam \
     --disable-modules="$(disabled_modules)"
-  )
-
-  if [ -n "$OPENSEARCH_USER" ]; then
-    args+=(--opensearch-enable-auth=1 --opensearch-username="$OPENSEARCH_USER" --opensearch-password="$OPENSEARCH_PASSWORD")
-  fi
-  if [ -n "$MAGENTO_CRYPT_KEY" ]; then
-    args+=(--key="$MAGENTO_CRYPT_KEY")
-  fi
-
-  magento setup:install "${args[@]}"
   apply_admin_settings
   seed_orders
   # Last: without it, the next start stops instead of reporting a half-installed shop as ready
@@ -99,29 +81,6 @@ seed_orders() {
   fi
 }
 
-# The database survived, env.php did not (for example a new volume on AWS).
-restore_env_php() {
-  [ -n "$MAGENTO_CRYPT_KEY" ] \
-    || fail "Database is installed but app/etc/env.php is missing: set MAGENTO_CRYPT_KEY or reset the database"
-
-  magento setup:config:set --no-interaction \
-    --db-host="$DB_HOST:$DB_PORT" \
-    --db-name="$DB_NAME" \
-    --db-user="$DB_USER" \
-    --db-password="$DB_PASSWORD" \
-    --backend-frontname=admin \
-    --session-save=files \
-    --document-root-is-pub=true \
-    --key="$MAGENTO_CRYPT_KEY"
-  # setup:config:set writes no install date, and Magento counts the shop as not installed without one
-  as_www php -r '
-    require "app/bootstrap.php";
-    \Magento\Framework\App\Bootstrap::create(BP, $_SERVER)->getObjectManager()
-      ->get(\Magento\Framework\App\DeploymentConfig\Writer::class)
-      ->saveConfig([\Magento\Framework\Config\File\ConfigFilePool::APP_ENV => ["install" => ["date" => date("r")]]]);'
-  magento cache:enable
-}
-
 upgrade_magento() {
   if ! as_www php bin/magento setup:db:status >/dev/null; then
     magento setup:upgrade --keep-generated
@@ -138,21 +97,19 @@ set_deploy_mode() {
   fi
 }
 
-# The sync brings the compiled DI and static files of the image. Magento uses compiled DI when it exists,
-# also in developer mode, and deploy:mode:set does not run when the mode stays the same.
-remove_compiled_files() {
-  find generated/code generated/metadata pub/static -mindepth 1 -maxdepth 1 ! -path pub/static/.htaccess \
-    -exec rm -rf {} + 2>/dev/null || true
+deploy_static_content() {
+  log "> bin/magento setup:static-content:deploy"
+  # shellcheck disable=SC2046 # one argument per locale
+  as_www php bin/magento setup:static-content:deploy -f --jobs=4 \
+    --theme Magento/luma --theme Magento/backend \
+    $(/usr/local/lib/magento-scripts/build/locales.sh)
+  # Outside production mode, Magento writes deployed_version.txt also without a deploy, so the start checks this file.
+  # Not a dotfile: the static cleanup of Magento (Flush Static Files Cache) must remove it.
+  as_www touch pub/static/myparcel_deployed.txt
 }
 
-clean_developer_files() {
-  [ "$MAGENTO_MODE" = developer ] && [ "$CODE_SYNCED" = 1 ] || return 0
-
-  log "Removing the compiled files of the image (developer mode)"
-  remove_compiled_files
-}
-
-# Module changes, setup:upgrade without --keep-generated and developer mode remove the compiled files.
+# A plugin install, a code copy, module changes, setup:upgrade without --keep-generated and developer mode remove the
+# compiled files.
 compile_when_missing() {
   [ "$MAGENTO_MODE" = production ] || return 0
 
@@ -160,8 +117,7 @@ compile_when_missing() {
     magento setup:di:compile
   fi
   if [ ! -e pub/static/myparcel_deployed.txt ]; then
-    log "> static content deploy"
-    as_www /usr/local/lib/magento-scripts/build/static-content-deploy.sh
+    deploy_static_content
   fi
 }
 
@@ -173,4 +129,17 @@ set_base_urls() {
   set_config web/secure/base_url "$FULL_URL/"
   set_config web/secure/use_in_frontend "$secure"
   set_config web/secure/use_in_adminhtml "$secure"
+}
+
+# A shop that the internet can reach must not keep the default password, also when it was installed with it.
+# admin:user:create changes the password of an existing user.
+apply_admin_password() {
+  is_local_url "$FULL_URL" && return 0
+
+  magento admin:user:create \
+    --admin-user="$ADMIN_USER" \
+    --admin-password="$ADMIN_PASSWORD" \
+    --admin-email="$ADMIN_EMAIL" \
+    --admin-firstname=Admin \
+    --admin-lastname=MyParcel
 }

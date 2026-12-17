@@ -106,3 +106,25 @@ wait_exit() {
 package_version_is() {
   [ "$(in_php "composer show --format=json $1 | jq -r '.versions[0]'")" = "$2" ]
 }
+
+# Logs in to the admin and prints Stores > Configuration. Follows the menu link, because admin URLs carry a secret key.
+admin_config_page() {
+  local url="$1" jar page key config
+
+  jar="$(mktemp "$SMOKE_TMP/cookies.XXXXXX")"
+  page="$(curl -sS -c "$jar" -b "$jar" "$url/admin/")"
+  key="$(grep -oE 'name="form_key"[^>]*value="[^"]*"' <<<"$page" | head -1 | sed 's/.*value="//; s/"$//')"
+  [ -n "$key" ] || return 1
+  page="$(curl -sS -L -c "$jar" -b "$jar" --data-urlencode "form_key=$key" \
+    --data-urlencode 'login[username]=admin' --data-urlencode 'login[password]=admin123' "$url/admin/")"
+  config="$(grep -oE 'href="[^"]*/admin/system_config/[^"]*"' <<<"$page" | head -1 | sed 's/^href="//; s/"$//')"
+  [ -n "$config" ] || return 1
+  curl -sS -L -c "$jar" -b "$jar" "$config"
+}
+
+# Braintree's system.js needs Prototype.js, which the admin no longer loads, and breaks the JS of every config page.
+config_page_without_braintree() {
+  local page
+  page="$(admin_config_page "$1")" || return 1
+  grep -q 'id="config-edit-form"' <<<"$page" && ! grep -q 'PayPal_Braintree/js/system' <<<"$page"
+}

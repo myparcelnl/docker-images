@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Checks of the plugin modes: branch, release, local checkout and a bad branch, and the SDK modes. Sourced by smoke.sh.
+# Checks of the plugin install: release, branch, local checkout, a bad branch, and the SDK from a branch or a checkout.
+# Sourced by smoke.sh.
 
 plugin_link_is() {
   [ "$(in_php 'readlink -f vendor/myparcelnl/magento')" = "$1" ] && in_php 'test ! -e app/code/MyParcelNL'
@@ -12,14 +13,15 @@ prepare_checkout() {
   if [ ! -d "$CHECKOUT" ]; then
     git clone -q --depth 1 https://github.com/myparcelnl/magento "$CHECKOUT" || return 1
   fi
-  if [ ! -d "$CHECKOUT/vendor" ]; then
+  # Not only the folder: Docker makes an empty vendor/ on the host for the tmpfs mount point
+  if [ ! -e "$CHECKOUT/vendor/autoload.php" ]; then
     docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer -v "$CHECKOUT:/checkout" -w /checkout \
       --entrypoint composer "$1" install --no-progress --quiet || return 1
   fi
 }
 
 # Writes a compose file that mounts a checkout (default CHECKOUT) at /var/www/html/plugins/<name> in php and web.
-# compose.yml has a vendor/ tmpfs only for the default names (magento, sdk, hyva-checkout).
+# compose.yml has a vendor/ tmpfs only for the default names (magento, sdk).
 checkout_compose_file() {
   local file="$SMOKE_TMP/checkout-$1.yml" path="${2:-$CHECKOUT}"
 
@@ -30,11 +32,11 @@ checkout_compose_file() {
 
 # Without a checkout, the vendor/ tmpfs leaves empty folders in plugins/. They must not look like a checkout.
 release_without_checkout() {
-  in_php 'test -d plugins/magento/vendor && test ! -e plugins/magento/composer.json && test ! -e .plugin-modes-applied' \
+  in_php 'test -d plugins/magento/vendor && test ! -e plugins/magento/composer.json' \
     && package_version_is myparcelnl/magento "$1" && ! log_has_since "$SINCE_FIRST_START" 'Using the checkout'
 }
 
-# Files of the checkout on the host. vendor/ is a tmpfs in php, so the sync cannot reach it.
+# Files of the checkout on the host. vendor/ is a tmpfs in php, so the copy of the image code cannot reach it.
 checkout_file_count() {
   find "$CHECKOUT" -path "$CHECKOUT/vendor" -prune -o -type f -print | wc -l | tr -d ' '
 }
@@ -45,7 +47,7 @@ sdk_commit_is() {
 
 # Arguments: the URL, and the SDK version, commit and requirement of the plugin release.
 # Both checks use the commit of that release: a moving SDK branch can drop classes that the plugin release uses.
-sdk_mode_checks() {
+sdk_install_checks() {
   local url="$1" version="$2" commit="$3" required="$4" sdk checkout="$SMOKE_TMP/sdk" since start
 
   # dev-main#<commit> installs that commit, also when no branch has it. The start adds the alias only for an
@@ -59,12 +61,12 @@ sdk_mode_checks() {
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
   # The release has the same commit: only the version shows the branch
   if wait_ready "$since" 60 && package_version_is myparcelnl/sdk dev-main && sdk_commit_is "$commit" \
-    && http_ok "$url/nl/"; then
-    pass "SDK branch mode, pinned to the commit of $version"
+    && http_ok "$url/"; then
+    pass "SDK from a branch, pinned to the commit of $version"
   else
-    fail "SDK branch mode, pinned to the commit of $version"
+    fail "SDK from a branch, pinned to the commit of $version"
   fi
-  echo "  SDK branch mode start took $((SECONDS - start)) s"
+  echo "  SDK branch start took $((SECONDS - start)) s"
 
   if [ ! -d "$checkout" ]; then
     { git init -q "$checkout" && git -C "$checkout" fetch -q --depth 1 https://github.com/myparcelnl/sdk "$commit" \
@@ -77,7 +79,7 @@ sdk_mode_checks() {
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
   if wait_ready "$since" 60 && log_has_since "$since" 'Using the checkout in /var/www/html/plugins/sdk (SDK_PATH)' \
     && [ "$(in_php 'readlink -f vendor/myparcelnl/sdk')" = /var/www/html/plugins/sdk ] \
-    && package_version_is myparcelnl/sdk "$version" && http_ok "$url/nl/"; then
+    && package_version_is myparcelnl/sdk "$version" && http_ok "$url/"; then
     pass "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
   else
     fail "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
@@ -85,13 +87,13 @@ sdk_mode_checks() {
   echo "  SDK checkout start took $((SECONDS - start)) s"
 }
 
-plugin_mode_checks() {
-  local image="$1" url="http://localhost:$2" release since start state id files sdk
+plugin_install_checks() {
+  local url="http://localhost:$1" image release since start state id files sdk
 
-  release="$(docker image inspect --format '{{ index .Config.Labels "nl.myparcel.plugin.version" }}' "$image")"
-  release="${release%%+*}"
-
-  expect "empty plugins/<name>/vendor folders keep the release" release_without_checkout "$release"
+  image="$(stack ps --format '{{.Image}}' php)"
+  # The release that the first start installed
+  release="$(in_php "composer show --format=json myparcelnl/magento | jq -r '.versions[0]'")"
+  expect "empty plugins/<name>/vendor folders do not count as a checkout" release_without_checkout "$release"
   # Read while the stack runs the release: the SDK checks need the SDK of the release
   sdk="$(in_php "composer show --format=json myparcelnl/sdk | jq -r '.versions[0] + \" \" + .source.reference'
     jq -r '.require[\"myparcelnl/sdk\"] // empty' vendor/myparcelnl/magento/composer.json")"
@@ -103,27 +105,28 @@ plugin_mode_checks() {
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && package_version_is myparcelnl/magento dev-main && http_ok "$url/nl/"; then
-    pass "branch mode"
+  if wait_ready "$since" 60 && package_version_is myparcelnl/magento dev-main && http_ok "$url/"; then
+    pass "plugin from a branch"
   else
-    fail "branch mode"
+    fail "plugin from a branch"
   fi
-  expect "the first start of a branch deploys the static content" styles_ok "$url/nl/"
+  expect "the first start of a branch deploys the static content" styles_ok "$url/"
   expect "PLUGIN_VERSION wins over a mounted checkout" \
     log_has_since "$since" 'The checkout in /var/www/html/plugins/magento is not used, because PLUGIN_VERSION is set'
-  echo "  Branch mode first start took $((SECONDS - start)) s (release: $FIRST_START_TIME s)"
+  echo "  Branch first start took $((SECONDS - start)) s (release: $FIRST_START_TIME s)"
 
   STACK_FILES=()
   COMPOSE_ENV=("${BASE_ENV[@]}")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && package_version_is myparcelnl/magento "$release" && http_ok "$url/nl/"; then
-    pass "back to release ($release)"
+  if wait_ready "$since" 60 && log_has_since "$since" 'Resetting the Magento code' \
+    && package_version_is myparcelnl/magento "$release" && http_ok "$url/"; then
+    pass "back to the release ($release)"
   else
-    fail "back to release ($release)"
+    fail "back to the release ($release)"
   fi
-  echo "  Back to release took $((SECONDS - start)) s"
+  echo "  Back to the release took $((SECONDS - start)) s"
 
   STACK_FILES=(-f "$(checkout_compose_file custom)")
   COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_PATH=/var/www/html/plugins/custom)
@@ -146,13 +149,13 @@ plugin_mode_checks() {
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
   if wait_ready "$since" 60 && log_has_since "$since" 'Using the checkout in /var/www/html/plugins/magento (PLUGIN_PATH)' \
-    && plugin_link_is /var/www/html/plugins/magento && http_ok "$url/nl/"; then
+    && plugin_link_is /var/www/html/plugins/magento && http_ok "$url/"; then
     pass "local checkout is found without PLUGIN_PATH"
   else
     fail "local checkout is found without PLUGIN_PATH"
   fi
   if [ -d "$CHECKOUT/vendor/magento/framework" ] && in_php 'test -e generated/metadata/global.php' \
-    && in_php 'bin/magento deploy:mode:show | grep -q production' && http_ok "$url/nl/"; then
+    && in_php 'bin/magento deploy:mode:show | grep -q production' && styles_ok "$url/"; then
     pass "local checkout with its own vendor/ compiles in production mode"
   else
     fail "local checkout with its own vendor/ compiles in production mode"
@@ -160,10 +163,10 @@ plugin_mode_checks() {
   echo "  Local checkout compile and start took $((SECONDS - start)) s"
 
   files="$(checkout_file_count)"
-  stack exec -T php bash -c 'echo smoke-old-image > .image-id'
+  stack exec -T php bash -c 'echo smoke-old-image > .build-stamp'
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stack restart php >/dev/null
-  if wait_ready "$since" && log_has_since "$since" 'Syncing the code of image' \
+  if wait_ready "$since" && log_has_since "$since" 'Copying the Magento code of build' \
     && [ "$files" -gt 0 ] && [ "$(checkout_file_count)" = "$files" ]; then
     pass "image update keeps the files of the local checkout ($files)"
   else
@@ -171,7 +174,7 @@ plugin_mode_checks() {
   fi
 
   # shellcheck disable=SC2086 # version, commit and requirement, separated by white space
-  sdk_mode_checks "$url" $sdk
+  sdk_install_checks "$url" $sdk
 
   STACK_FILES=()
   COMPOSE_ENV=("${BASE_ENV[@]}")
@@ -192,10 +195,9 @@ plugin_mode_checks() {
   COMPOSE_ENV=("${BASE_ENV[@]}")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && package_version_is myparcelnl/magento "$release" && http_ok "$url/nl/"; then
+  if wait_ready "$since" 60 && package_version_is myparcelnl/magento "$release" && http_ok "$url/"; then
     pass "release after a bad branch"
   else
     fail "release after a bad branch"
   fi
-
 }

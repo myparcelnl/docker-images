@@ -1,31 +1,5 @@
 # shellcheck shell=bash
-# The commands build, check and labels: they work on the image, without a stack. Sourced by smoke.sh.
-
-# Prints the plugin and SDK versions that Composer installed as labels. A Dockerfile cannot set a label from a RUN result.
-# build-magento.yml reads this output, so keep the format.
-version_labels() {
-  local image="$1" versions plugin sdk
-
-  versions="$(in_image "$image" 'composer show --format=json myparcelnl/magento | jq -r .versions[0]; composer show --format=json myparcelnl/sdk | jq -r .versions[0]')"
-  plugin="$(sed -n 1p <<<"$versions")"
-  sdk="$(sed -n 2p <<<"$versions")"
-  if [ -z "$plugin" ] || [ -z "$sdk" ]; then
-    echo "Cannot read the plugin and SDK versions of $image" >&2
-    return 1
-  fi
-
-  printf 'nl.myparcel.plugin.version=%s\nnl.myparcel.sdk.version=%s\n' "$plugin" "$sdk"
-}
-
-add_version_labels() {
-  local image="$1" labels=() label
-
-  while IFS= read -r label; do
-    labels+=(--label "$label")
-  done < <(version_labels "$image")
-
-  echo "FROM $image" | docker build --quiet "${labels[@]}" --tag "$image" - >/dev/null
-}
+# The commands build and check: they work on the image, without a stack. Sourced by smoke.sh.
 
 # Not `//`: it also replaces false. Fails when composer.json turns off the advisory block or the audit (Composer 2.10
 # "policy"), or when COMPOSER_NO_AUDIT or COMPOSER_NO_SECURITY_BLOCKING is set.
@@ -53,7 +27,6 @@ cmd_build() {
     --build-arg "PHP_VERSION=$php" \
     --tag "$image" \
     "$IMAGE_DIR"
-  add_version_labels "$image"
   echo "Build took $((SECONDS - start)) s"
 
   cmd_check "$magento" "$php"
@@ -62,7 +35,7 @@ cmd_build() {
 cmd_check() {
   local magento="${1:?Usage: smoke.sh check <magento> <php>}" php="${2:?Usage: smoke.sh check <magento> <php>}"
   local image="$IMAGE_NAME:$magento-php$php" advisories compose_env
-  local scripts='. /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_composer-modes.sh'
+  local scripts='. /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_plugin-install.sh'
 
   require_pair "$magento" "$php"
   advisories="$(matrix_value "$magento" '.accepted_advisories // [] | tojson')"
@@ -70,32 +43,35 @@ cmd_check() {
   echo "Checking $image"
   check "php -v shows PHP $php" "$image" "php -v | grep -q '^PHP ${php//./\\.}\\.'"
   check "bin/magento --version shows $magento" "$image" "bin/magento --version | grep -qF 'Magento CLI $magento'"
-  check "myparcelnl/magento is installed" "$image" 'composer show myparcelnl/magento'
+  check "myparcelnl/magento is not in the image" "$image" '! composer show myparcelnl/magento'
   check "no MyParcelNL psr-4 entry in composer.json" "$image" \
     'test "$(jq "[.autoload[\"psr-4\"] // {} | keys[] | select(test(\"MyParcelNL\"))] | length" composer.json)" = 0'
-  check "generated code exists" "$image" 'test -d generated/code'
-  check "the link files of the seed are in their dispersion folders in pub/media" "$image" \
-    'files="$(jq -r ".[].link.file // empty" /var/www/seed/fixtures/products.json)" && [ -n "$files" ] || exit 1
-     for f in $files; do
-       d="$(php -r "require \"vendor/autoload.php\"; echo Magento\\Framework\\File\\Uploader::getDispersionPath(\$argv[1]);" "$f")"
-       test -s "pub/media/downloadable/files/links$d/$f" || exit 1
-     done'
+  check "no compiled code and no static content" "$image" \
+    'test ! -e generated/metadata/global.php && test -z "$(ls -A pub/static | grep -vx .htaccess)"'
+  check "the language packs of locales.sh" "$image" \
+    'composer show community-engineering/language-nl_nl && composer show community-engineering/language-fr_fr && composer show community-engineering/language-it_it'
   check "the start refuses SEED_SOURCES=yes" "$image" \
     'SEED_SOURCES=yes timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "SEED_SOURCES must be 0 or 1"'
-  check "static content for luma pl_PL and backend da_DK" "$image" \
-    'test -d pub/static/frontend/Magento/luma/pl_PL && test -d pub/static/adminhtml/Magento/backend/da_DK'
-  check "the deploy marker that the start reads is in pub/static" "$image" 'test -e pub/static/myparcel_deployed.txt'
-  check "the static cleanup of Magento removes the deploy marker" "$image" \
-    'php -r "require \"app/bootstrap.php\"; \Magento\Framework\App\Bootstrap::create(BP, \$_SERVER)->getObjectManager()
+  check "the start refuses the default admin password on a public FULL_URL" "$image" \
+    'FULL_URL=https://shop.example.com timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "is not a local address"'
+  check "local and public FULL_URL hosts" "$image" \
+    '. /usr/local/lib/magento-scripts/_helpers.sh \
+      && is_local_url http://localhost:8808 && is_local_url http://127.0.0.1 && is_local_url http://192.168.1.5:8808/ \
+      && is_local_url http://10.0.0.2 && is_local_url http://172.20.0.1 && is_local_url https://magento.dev.myparcel.nl \
+      && ! is_local_url https://shop.example.com && ! is_local_url http://172.32.0.1 && ! is_local_url https://x.trycloudflare.com \
+      && is_local_url "http://[::1]:8808" && is_local_url http://LOCALHOST && ! is_local_url https://10.shop.example.com \
+      && ! is_local_url https://127.0.0.1.nip.io'
+  check "the static cleanup of Magento removes the deploy marker of the start" "$image" \
+    'touch pub/static/myparcel_deployed.txt && php -r "require \"app/bootstrap.php\"; \Magento\Framework\App\Bootstrap::create(BP, \$_SERVER)->getObjectManager()
       ->get(\Magento\Framework\App\State\CleanupFiles::class)->clearMaterializedViewFiles();" \
       && test ! -e pub/static/myparcel_deployed.txt'
   check "no app/etc/env.php" "$image" 'test ! -e app/etc/env.php'
   check "no PayPal Braintree module is enabled" "$image" \
     '! bin/magento module:status | sed -n "/List of enabled modules/,/List of disabled modules/p" | grep -q "^PayPal_Braintree"'
-  check "image ID marker in /opt/magento/.image-id" "$image" 'test -s .image-id'
+  check "build stamp in /opt/magento/.build-stamp" "$image" 'test -s .build-stamp'
   check "/var/www/html is empty" "$image" 'test -z "$(ls -A /var/www/html)"'
-  check "php-fpm -t passes and listens on 0.0.0.0:9000" "$image" \
-    'php-fpm -t && php-fpm -tt 2>&1 | grep -q "listen = 0.0.0.0:9000"'
+  check "php-fpm -t passes and listens on port 9000" "$image" \
+    'php-fpm -t && php-fpm -tt 2>&1 | grep -q "listen = 9000"'
   check "Composer accepts only the advisories in versions.json" "$image" \
     "test \"\$(jq -c '.config.policy.advisories[\"ignore-id\"] // []' composer.json)\" = '$advisories'"
   check "Composer audit and advisory blocking are on" "$image" "$COMPOSER_POLICY_ON"
@@ -106,6 +82,12 @@ cmd_check() {
         | .[\"PKSA-0000-0000-0000\"] == {reason: \"Locked in the image\", \"on-block\": true, \"on-audit\": false}
           and (keys - [\"PKSA-0000-0000-0000\"]) == (\$accepted | sort)' /tmp/composer.json \
       && COMPOSER=/tmp/composer.json composer audit --locked --format=json | jq -e .advisories"
+  check "the start puts back the Composer policy after the plugin install" "$image" "
+    $scripts && cp composer.json /tmp/composer.json && policy=\"\$(jq -c '.config.policy // null' composer.json)\" \
+      && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/composer.json && restore_policy \"\$policy\" /tmp/composer.json \
+      && diff <(jq -S . composer.json) <(jq -S . /tmp/composer.json) \
+      && echo '{\"config\":{}}' > /tmp/empty.json && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/empty.json \
+      && restore_policy null /tmp/empty.json && jq -e '.config == {}' /tmp/empty.json"
   # phpmailer/phpmailer 6.0.0 stands in for a package with a new advisory. The checks run as www-data, without runuser.
   check "the start logs an advisory of a locked package and lets Composer install that package" "$image" "
     $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" \
@@ -127,13 +109,6 @@ cmd_check() {
   # Without a mail server, msmtp must fail on the connection, not on its own options
   check "magento-sendmail passes valid options to msmtp" "$image" \
     'printf "To: a@example.com\nSubject: x\n\nx\n" | SMTP_HOST=127.0.0.1 magento-sendmail -t 2>&1 | grep -q "cannot connect to 127.0.0.1"'
-  if docker image inspect --format '{{ index .Config.Labels "nl.myparcel.plugin.version" }} {{ index .Config.Labels "nl.myparcel.sdk.version" }}' "$image" \
-    | grep -qE '^[0-9][^ ]* [0-9][^ ]*$'; then
-    pass "plugin and SDK version labels"
-  else
-    fail "plugin and SDK version labels"
-  fi
-
   compose_env=(IMAGE="$image" MARIADB_VERSION="$(matrix_value "$magento" .mariadb)" OPENSEARCH_VERSION="$(matrix_value "$magento" .opensearch)")
   if env "${compose_env[@]}" docker compose -f "$IMAGE_DIR/tests/compose.yml" config --quiet; then
     pass "tests/compose.yml is valid"

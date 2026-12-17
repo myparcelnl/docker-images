@@ -26,6 +26,27 @@ db_query() {
     --skip-ssl --connect-timeout=5 -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -N -B "$DB_NAME" -e "$1"
 }
 
+# True when the host of the URL is not on the internet: localhost, a loopback or private IPv4 address, the IPv6
+# loopback, or *.dev.myparcel.nl (Traefik on the developer's machine).
+is_local_url() {
+  local host="${1#*://}"
+
+  case "$host" in
+    '[::1]'*) return 0 ;;
+  esac
+  host="${host%%[:/]*}"
+  host="${host,,}"
+  case "$host" in
+    localhost | *.dev.myparcel.nl) return 0 ;;
+  esac
+  # Only an IPv4 literal: a host name such as 10.example.com is on the internet
+  [[ $host =~ ^[0-9.]+$ ]] || return 1
+  case "$host" in
+    127.* | 10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) return 0 ;;
+  esac
+  return 1
+}
+
 sql_quote() {
   printf "'%s'" "${1//\'/\'\'}"
 }

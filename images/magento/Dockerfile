@@ -1,26 +1,30 @@
 # syntax=docker/dockerfile:1
-# The php container of a Magento shop: php-fpm, Composer and a compiled Magento with the MyParcel plugin.
-# nginx, MariaDB and OpenSearch run in their own containers. Magento is in /opt/magento; the entrypoint
-# copies it into the shared web-data volume at /var/www/html, which is empty in the image.
+# The php container of a Magento shop: php-fpm, Composer and Magento Open Source. The start installs the MyParcel
+# plugin and, in production mode, compiles. nginx, MariaDB and OpenSearch run in their own containers. Magento is in
+# /opt/magento; the entrypoint copies it into the shared web-data volume at /var/www/html, which is empty in the image.
 ARG PHP_VERSION="8.3"
 
-FROM php:${PHP_VERSION}-fpm-trixie AS base
+FROM ghcr.io/myparcelnl/php-xd:${PHP_VERSION} AS base
 
 ARG PHP_VERSION
 ARG DEBIAN_FRONTEND=noninteractive
 
-COPY --from=composer:2.10.2 /usr/bin/composer /usr/bin/composer
-COPY --from=mlocati/php-extension-installer:2.13.1 /usr/bin/install-php-extensions /usr/local/bin/
-
-# PHP extensions from the Adobe Open Source requirements, plus ftp (magento/framework requires it) and pcov.
-# ctype, curl, dom, fileinfo, mbstring, simplexml and sodium are compiled into the official image.
-RUN install-php-extensions bcmath ftp gd intl opcache pcov pdo_mysql soap sockets xsl zip && \
-    for ext in bcmath ctype curl dom fileinfo ftp gd intl mbstring pcov pdo_mysql simplexml soap sockets sodium xsl zip "Zend OPcache"; do \
-      php -m | grep -qixF "$ext" || { echo "PHP extension $ext is missing" >&2; exit 1; }; \
-    done
-
+# PHP extensions from the Adobe Open Source requirements that php-xd does not have. ftp, sockets and the other
+# extensions of php-common come with php-cli. PHP 8.5 has OPcache built in and the PPA has no package for it.
+# gmp: without it, web-token/jwt-framework is slow on RSA tokens (PKSA-nw7t-jkd4-nbqj).
 RUN apt-get update && \
+    opcache="php${PHP_VERSION}-opcache" && \
+    if [ "$PHP_VERSION" = "8.5" ]; then opcache=""; fi && \
     apt-get install -y --no-install-recommends \
+      php${PHP_VERSION}-bcmath \
+      php${PHP_VERSION}-gd \
+      php${PHP_VERSION}-gmp \
+      php${PHP_VERSION}-intl \
+      php${PHP_VERSION}-soap \
+      php${PHP_VERSION}-xsl \
+      php${PHP_VERSION}-zip \
+      ${opcache} \
+      curl \
       git \
       jq \
       less \
@@ -32,17 +36,19 @@ RUN apt-get update && \
       vim \
       zsh \
     && \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/* && \
+    for ext in bcmath ctype curl dom fileinfo ftp gd gmp intl mbstring pcov pdo_mysql simplexml soap sockets sodium xdebug xsl zip "Zend OPcache"; do \
+      php -m | grep -qixF "$ext" || { echo "PHP extension $ext is missing" >&2; exit 1; }; \
+    done
 
-COPY config/php/conf.d/ ${PHP_INI_DIR}/conf.d/
-COPY config/php-fpm/    /usr/local/etc/php-fpm.d/
-COPY config/bin/        /usr/local/bin/
-COPY scripts/build/     /usr/local/lib/magento-scripts/build/
+COPY config/php/magento.ini ${PHP_INI_DIR}/mods-available/
+COPY config/php-fpm/        ${PHP_INI_DIR}/fpm/pool.d/
+COPY config/bin/            /usr/local/bin/
+COPY scripts/build/         /usr/local/lib/magento-scripts/build/
 
-RUN mkdir -p /opt/magento /var/www/html && \
-    chown www-data:www-data /opt/magento /var/www /var/www/html && \
-    # The official image makes it world-writable (1777)
-    chmod 755 /var/www/html
+RUN phpenmod magento && \
+    mkdir -p /opt/magento /var/www/html && \
+    chown www-data:www-data /opt/magento /var/www /var/www/html
 
 ##########
 # Magento
@@ -61,7 +67,7 @@ WORKDIR /opt/magento
 USER www-data
 
 # A new value runs Composer again instead of using the cached layers. CI passes the run date, so that the
-# weekly build gets the new plugin release and the dependency fixes.
+# weekly build gets the Magento and dependency fixes.
 ARG CACHE_BUST=""
 
 # The accepted advisories of MAGENTO_VERSION, so that a plain docker build needs no other build argument
@@ -88,43 +94,18 @@ RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
     composer config minimum-stability beta && \
     composer config prefer-stable true
 
+# Community language packs (Magento Community Engineering, Crowdin) for the locales of locales.sh; en_US is in core
 RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
-    composer require myparcelnl/magento && \
-    # Community language packs (Magento Community Engineering, Crowdin) for the plugin locales; en_US is in core
     packs="$(/usr/local/lib/magento-scripts/build/locales.sh | grep -vx en_US | tr 'A-Z' 'a-z' | sed 's#^#community-engineering/language-#')" && \
     composer require ${packs}
 
-COPY --chown=www-data:www-data seed/ /var/www/seed/
+# Writes app/etc/config.php with the disabled modules of scripts/build/disabled-modules.sh. There is no database, and
+# each container makes its own env.php on install.
+RUN /usr/local/lib/magento-scripts/build/enable-modules.sh && \
+    rm -f app/etc/env.php
 
-RUN --mount=type=cache,target=/tmp/.cache/composer,uid=33,gid=33 \
-    composer config repositories.seed path /var/www/seed && \
-    composer require myparcelnl/magento-dev-seed:@dev && \
-    # The downloadable link files of the seed, in the dispersion folders below Link::getBasePath(), as CreateProducts
-    # writes them. The start copies pub/media of the image into each new volume, so a link also works when
-    # restore_env_php makes a shop on a new volume.
-    for f in /var/www/seed/files/*; do \
-      n="$(basename "$f")" && \
-      d="$(php -r 'require "vendor/autoload.php"; echo Magento\Framework\File\Uploader::getDispersionPath($argv[1]);' "$n")" && \
-      install -D -m 0644 "$f" "pub/media/downloadable/files/links$d/$n" || exit 1; \
-    done
-
-# Writes app/etc/config.php and compiles for production mode. There is no database and no env.php.
-# The disabled modules: see scripts/build/disabled-modules.sh
-RUN bin/magento module:enable --all && \
-    disabled="$(/usr/local/lib/magento-scripts/build/disabled-modules.sh)" && \
-    bin/magento module:disable ${disabled} && \
-    bin/magento setup:di:compile && \
-    # di:compile writes an env.php with only cache_types; each container must create its own on install
-    rm app/etc/env.php
-
-# Luma and the backend in the plugin locales. The start deploys again when pub/static/myparcel_deployed.txt is missing.
-RUN /usr/local/lib/magento-scripts/build/static-content-deploy.sh && \
-    test ! -e app/etc/env.php && \
-    ! grep -q "'scopes'" app/etc/config.php
-
-# The entrypoint syncs /opt/magento into the web-data volume when this ID differs from the one there
-ARG IMAGE_ID=""
-RUN printf '%s\n' "${IMAGE_ID:-${MAGENTO_VERSION}-php${PHP_VERSION}-$(date -u +%Y%m%dT%H%M%SZ)}" > .image-id
+# The entrypoint copies /opt/magento into the web-data volume when this stamp differs from the one there
+RUN printf '%s\n' "${MAGENTO_VERSION}-php${PHP_VERSION}-$(date -u +%Y%m%dT%H%M%SZ)" > .build-stamp
 
 USER root
 WORKDIR /var/www/html
@@ -134,7 +115,7 @@ ENV PATH="/var/www/html/bin:${PATH}"
 COPY scripts/*.sh /usr/local/lib/magento-scripts/
 
 LABEL org.opencontainers.image.source="https://github.com/myparcelnl/docker-images" \
-      org.opencontainers.image.description="php container for a Magento Open Source shop with the MyParcel plugin." \
+      org.opencontainers.image.description="php container for a Magento Open Source shop. The start installs the MyParcel plugin." \
       org.opencontainers.image.version="${MAGENTO_VERSION}-php${PHP_VERSION}"
 
 EXPOSE 9000

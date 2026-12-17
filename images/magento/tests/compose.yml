@@ -1,5 +1,4 @@
-# Test stack for the Magento image: web, php, MariaDB and OpenSearch as in docker-magento, without Traefik, Mailpit
-# and Adminer.
+# Test stack for the Magento image: web, php, MariaDB and OpenSearch.
 # Set IMAGE, MARIADB_VERSION and OPENSEARCH_VERSION (smoke.sh takes them from versions.json).
 name: magento-image-test
 
@@ -27,15 +26,12 @@ services:
     environment:
       BASE_URL: localhost:${WEB_PORT:-8808}
       FULL_URL: ${FULL_URL:-http://localhost:${WEB_PORT:-8808}}
-      WITH_SEED: ${WITH_SEED:-1}
-      SEED_SOURCES: ${SEED_SOURCES:-1}
-      MAGENTO_CRYPT_KEY: ${MAGENTO_CRYPT_KEY:-}
       MAGENTO_MODE: ${MAGENTO_MODE:-production}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       PLUGIN_VERSION: ${PLUGIN_VERSION:-}
       SDK_VERSION: ${SDK_VERSION:-}
       PLUGIN_PATH: ${PLUGIN_PATH:-}
       SDK_PATH: ${SDK_PATH:-}
-      HYVA_MODULE_PATH: ${HYVA_MODULE_PATH:-}
       DB_HOST: db
       DB_NAME: magento
       DB_USER: magento
@@ -58,11 +54,10 @@ services:
       start_interval: 5s
     volumes:
       - web-data:/var/www/html
-    # Empty vendor/ in each checkout, as in docker-magento: setup:di:compile loads the checkout's own vendor/ and fails.
+    # Empty vendor/ in each checkout: setup:di:compile loads the checkout's own vendor/ and fails.
     tmpfs:
       - /var/www/html/plugins/magento/vendor
       - /var/www/html/plugins/sdk/vendor
-      - /var/www/html/plugins/hyva-checkout/vendor
 
   db:
     image: mariadb:${MARIADB_VERSION:?Set MARIADB_VERSION}

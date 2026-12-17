@@ -1,43 +1,39 @@
 # shellcheck shell=bash
-# Checks of the start in other situations: recreate, image update, new FULL_URL, unfinished install,
-# developer mode and a search timeout. Sourced by smoke.sh.
+# Checks of the start in other situations: recreate, image update, new FULL_URL, admin password, unfinished install,
+# missing env.php, developer mode and a search timeout. Sourced by smoke.sh.
 
 lifecycle_checks() {
-  local port="$1" orders="$2" with_seed="$3" since start id env_sum state
+  local port="$1" since start id env_sum state
 
   stack down >/dev/null 2>&1
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && no_install_since "$since" && http_ok "http://localhost:$port/" \
-    && db_is "SELECT COUNT(*) FROM sales_order" "$orders"; then
+  if wait_ready "$since" 60 && no_install_since "$since" && http_ok "http://localhost:$port/"; then
     pass "recreate keeps state"
   else
     fail "recreate keeps state"
   fi
   echo "  Recreate took $((SECONDS - start)) s"
 
-  stack exec -T php bash -c 'touch vendor/smoke-marker && echo smoke-old-image > .image-id'
+  stack exec -T php bash -c 'touch vendor/smoke-marker && echo smoke-old-image > .build-stamp'
   env_sum="$(stack exec -T php md5sum app/etc/env.php)"
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack restart php >/dev/null
   if wait_ready "$since" \
-    && stack exec -T php bash -c 'test ! -e vendor/smoke-marker && cmp -s .image-id /opt/magento/.image-id' \
+    && stack exec -T php bash -c 'test ! -e vendor/smoke-marker && cmp -s .build-stamp /opt/magento/.build-stamp' \
     && [ "$(stack exec -T php md5sum app/etc/env.php)" = "$env_sum" ] \
     && http_ok "http://localhost:$port/"; then
-    pass "image update syncs code"
+    pass "image update copies the code"
   else
-    fail "image update syncs code"
+    fail "image update copies the code"
   fi
   echo "  Start after image update took $((SECONDS - start)) s"
+  expect "image update installs the plugin again" log_has_since "$since" 'composer require myparcelnl/magento'
+  expect "image update compiles DI again" in_php 'test -e generated/metadata/global.php'
+  expect "image update deploys the static content again" styles_ok "http://localhost:$port/"
   expect "image update flushes the cache" log_has_since "$since" 'bin/magento cache:flush'
-  if [ "$with_seed" != 1 ]; then
-    # The sync brings config.php of the image, with the seed module enabled
-    expect "image update disables the seed module again" log_has_since "$since" 'bin/magento module:disable'
-    expect "image update compiles DI again" in_php 'test -e generated/metadata/global.php'
-    expect "MyParcelNL_DevSeed stays disabled" in_php 'bin/magento module:status MyParcelNL_DevSeed | grep -q "Module is disabled"'
-  fi
 
   COMPOSE_ENV+=(FULL_URL="http://127.0.0.1:$port")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -50,6 +46,8 @@ lifecycle_checks() {
   else
     fail "new FULL_URL"
   fi
+
+  admin_password_checks "$port"
 
   stack exec -T db mariadb -umagento -pmagento magento -e \
     "DELETE FROM core_config_data WHERE path = 'dev/myparcel_image/install_complete'"
@@ -64,19 +62,30 @@ lifecycle_checks() {
   stack exec -T db mariadb -umagento -pmagento magento -e \
     "INSERT INTO core_config_data (scope, scope_id, path, value) VALUES ('default', 0, 'dev/myparcel_image/install_complete', '1')"
 
+  stack run --rm --no-deps --entrypoint mv php app/etc/env.php app/etc/env.php.smoke >/dev/null
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  stack restart php >/dev/null
+  state="$(wait_exit)"
+  if [ "$state" = "exited 1" ] && log_has_since "$since" 'app/etc/env.php is missing'; then
+    pass "a missing env.php on an installed database stops the start"
+  else
+    fail "a missing env.php on an installed database stops the start ($state)"
+  fi
+  stack run --rm --no-deps --entrypoint mv php app/etc/env.php.smoke app/etc/env.php >/dev/null
+
   COMPOSE_ENV+=(MAGENTO_MODE=developer)
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
   wait_ready "$since" 60 >/dev/null 2>&1 || true
-  stack exec -T php bash -c 'echo smoke-old-image > .image-id'
+  stack exec -T php bash -c 'echo smoke-old-image > .build-stamp'
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stack restart php >/dev/null
   if wait_ready "$since" \
     && ! log_has_since "$since" 'deploy:mode:set' \
     && stack exec -T php bash -c 'test ! -e generated/metadata/global.php && test -z "$(ls pub/static)" && test -e pub/static/.htaccess'; then
-    pass "image update in developer mode removes the compiled files"
+    pass "image update in developer mode leaves no compiled files"
   else
-    fail "image update in developer mode removes the compiled files"
+    fail "image update in developer mode leaves no compiled files"
   fi
 
   start=$SECONDS
@@ -92,4 +101,40 @@ lifecycle_checks() {
   echo "  Search timeout took $((SECONDS - start)) s"
   docker logs --tail 2 "$id"
   docker rm -f "$id" >/dev/null
+}
+
+# A private address counts as local, so 192.0.2.1 (TEST-NET-1, RFC 5737) stands in for a public FULL_URL.
+# Ends with the stack back on its own FULL_URL. The password of the admin user stays changed.
+admin_password_checks() {
+  local port="$1" since state id
+
+  stack stop php >/dev/null 2>&1
+  id="$(stack run -d --no-deps -e FULL_URL=http://192.0.2.1 php)"
+  state="$(wait_exit "$id" 60)"
+  if [ "$state" = "exited 1" ] && grep -q 'is not a local address' <<<"$(docker logs "$id" 2>&1)"; then
+    pass "the start refuses the default admin password on a public FULL_URL"
+  else
+    fail "the start refuses the default admin password on a public FULL_URL ($state)"
+  fi
+  docker rm -f "$id" >/dev/null
+
+  COMPOSE_ENV+=(FULL_URL=http://192.0.2.1 ADMIN_PASSWORD=smoke-test-123)
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
+  if wait_ready "$since" 60 && log_has_since "$since" 'bin/magento admin:user:create' \
+    && in_php 'php -r '\''require "app/bootstrap.php"; $om = \Magento\Framework\App\Bootstrap::create(BP, $_SERVER)->getObjectManager();
+      $user = $om->create(\Magento\User\Model\User::class)->loadByUsername("admin");
+      exit($om->get(\Magento\Framework\Encryption\EncryptorInterface::class)->isValidHash("smoke-test-123", $user->getPassword()) ? 0 : 1);'\'; then
+    pass "a public FULL_URL applies ADMIN_PASSWORD to the existing admin user"
+  else
+    fail "a public FULL_URL applies ADMIN_PASSWORD to the existing admin user"
+  fi
+
+  # Back to the default password, so that the later checks can log in
+  COMPOSE_ENV+=(ADMIN_PASSWORD=admin123 FULL_URL="http://127.0.0.1:$port")
+  stack exec -T php bash -c 'runuser -u www-data -- php bin/magento admin:user:create --admin-user=admin \
+    --admin-password=admin123 --admin-email=admin@example.com --admin-firstname=Admin --admin-lastname=MyParcel' >/dev/null
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
+  wait_ready "$since" 60 >/dev/null || fail "start after the admin password checks"
 }
