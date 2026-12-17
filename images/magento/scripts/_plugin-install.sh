@@ -69,30 +69,30 @@ sdk_constraint() {
   fi
 }
 
-# Adds advisory IDs (a JSON array) to ignore-id as rules that do not block, so that `composer audit` still reports them.
-allow_advisories() {
-  local ids="$1" file="$2" tmp
+# Runs jq with the given arguments on a file and writes the result back. Leaves the file as it is when jq fails.
+jq_in_place() {
+  local file="$1" tmp status=0
+  shift
 
   tmp="$(mktemp)"
-  jq --argjson ids "$ids" '
+  # cat, not mv: keeps the owner www-data
+  jq "$@" "$file" > "$tmp" && cat "$tmp" > "$file" || status=$?
+  rm -f "$tmp"
+  return "$status"
+}
+
+# Adds advisory IDs (a JSON array) to ignore-id as rules that do not block, so that `composer audit` still reports them.
+allow_advisories() {
+  jq_in_place "$2" --argjson ids "$1" '
     .config.policy.advisories["ignore-id"] |= (
       ((if type == "array" then map({(.): null}) | add else . end) // {})
       + ($ids | map({(.): {reason: "Ignored by the plugin install of the start", "on-block": true, "on-audit": false}}) | add // {})
-    )' "$file" > "$tmp"
-  # cat, not mv: keeps the owner www-data
-  cat "$tmp" > "$file"
-  rm -f "$tmp"
+    )'
 }
 
 # Puts back the Composer policy that allow_advisories changed (a JSON value, null when there was none).
 restore_policy() {
-  local policy="$1" file="$2" tmp
-
-  tmp="$(mktemp)"
-  jq --argjson policy "$policy" 'if $policy == null then del(.config.policy) else .config.policy = $policy end' \
-    "$file" > "$tmp"
-  cat "$tmp" > "$file"
-  rm -f "$tmp"
+  jq_in_place "$2" --argjson policy "$1" 'if $policy == null then del(.config.policy) else .config.policy = $policy end'
 }
 
 # Prints the advisory IDs in the output of a failed `composer require`, separated by spaces.
