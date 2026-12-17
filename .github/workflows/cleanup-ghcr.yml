@@ -39,7 +39,7 @@ jobs:
   wordpress:
     runs-on: ubuntu-22.04
     steps:
-      # build-wordpress.yml builds the versions wordpress.org offers, times PHP 8.4, 8.3, 8.2 and 7.4.
+      # build-wordpress.yml builds the versions wordpress.org offers, times PHP 8.6, 8.5, 8.4, 8.3, 8.2 and 7.4.
       # Every other tag is stale.
       - name: 'List the tags no build produces'
         id: stale
@@ -51,7 +51,7 @@ jobs:
           versions=$(curl -sf https://api.wordpress.org/core/version-check/1.7/ | jq -r '[.offers[].version] | unique | map(select(startswith("4.") | not)) | .[]')
           # An empty list would mark every tag as stale.
           [ -n "$versions" ] || { echo "::error::wordpress.org returned no versions"; exit 1; }
-          expected=$( (for v in $versions; do for p in 8.4 8.3 8.2 7.4; do echo "$v-php$p"; done; done; echo latest) | sort)
+          expected=$( (for v in $versions; do for p in 8.6 8.5 8.4 8.3 8.2 7.4; do echo "$v-php$p"; done; done; echo latest) | sort)
           all=$(gh api "orgs/${{ github.repository_owner }}/packages/container/wordpress/versions?per_page=100" --paginate --jq '.[].metadata.container.tags[]' | sort)
           stale=$(comm -23 <(echo "$all") <(echo "$expected") | paste -sd, -)
           echo "Stale tags: $(echo "$stale" | tr ',' '\n' | grep -c .)"
