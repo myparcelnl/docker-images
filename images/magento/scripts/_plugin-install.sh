@@ -1,17 +1,18 @@
-# Plugin modes: replace the release plugin, SDK or Hyvä module with a branch (VCS) or a mounted checkout (path).
-# Each change starts from the release code of the image. The marker in the volume holds the applied hash.
-PLUGIN_MODES_MARKER=/var/www/html/.plugin-modes-applied
-PLUGIN_MODES_CHANGED=0
+# Installs the plugin and the SDK from a release, a branch (Composer vcs repository) or a local checkout (Composer path
+# repository), and the seed module when one is mounted. The marker in the volume holds the hash of the installed choice.
+PLUGIN_INSTALL_MARKER=/var/www/html/.plugin-install-applied
+PLUGIN_INSTALL_CHANGED=0
+SEED_PATH=""
 COMPOSER_PACKAGES=()
 
-plugin_modes_hash() {
-  [ -n "$PLUGIN_VERSION$SDK_VERSION$PLUGIN_PATH$SDK_PATH$HYVA_MODULE_PATH" ] || return 0
-  printf '%s\n' "$PLUGIN_VERSION" "$SDK_VERSION" "$PLUGIN_PATH" "$SDK_PATH" "$HYVA_MODULE_PATH" | sha256sum | cut -d' ' -f1
+plugin_install_hash() {
+  printf '%s\n' "$PLUGIN_VERSION" "$SDK_VERSION" "$PLUGIN_PATH" "$SDK_PATH" "$SEED_PATH" | sha256sum | cut -d' ' -f1
 }
 
-restore_release_code() {
-  log "Restoring the release code of the image"
-  rm -f .image-id
+# composer.json and vendor/ hold the previous choice. The copy of the image has neither.
+reset_to_image_code() {
+  log "Resetting the Magento code to the code of the image"
+  rm -f .build-stamp
   sync_code
 }
 
@@ -39,13 +40,18 @@ add_path_package() {
   COMPOSER_PACKAGES+=("$package:@dev")
 }
 
-# The exact SDK version that the plugin requires, or nothing for a range or a plugin branch (not known before the install).
+# The exact SDK version that the plugin checkout or the newest release requires, or nothing for a range or a branch.
 required_sdk_version() {
-  local file=vendor/myparcelnl/magento/composer.json version
+  local version
 
-  [ -z "$PLUGIN_VERSION" ] || return 0
-  [ -z "$PLUGIN_PATH" ] || file="$PLUGIN_PATH/composer.json"
-  version="$(jq -r '.require["myparcelnl/sdk"] // empty' "$file" 2>/dev/null || true)"
+  if [ -n "$PLUGIN_PATH" ]; then
+    version="$(jq -r '.require["myparcelnl/sdk"] // empty' "$PLUGIN_PATH/composer.json" 2>/dev/null || true)"
+  elif [ -z "$PLUGIN_VERSION" ]; then
+    version="$(as_www composer show --available --format=json myparcelnl/magento 2>/dev/null \
+      | jq -r '.requires["myparcelnl/sdk"] // empty' 2>/dev/null || true)"
+  else
+    return 0
+  fi
   version="${version%@*}"
   if [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
     printf '%s' "$version"
@@ -76,6 +82,17 @@ allow_advisories() {
   rm -f "$tmp"
 }
 
+# Puts back the Composer policy that allow_advisories changed (a JSON value, null when there was none).
+restore_policy() {
+  local policy="$1" file="$2" tmp
+
+  tmp="$(mktemp)"
+  jq --argjson policy "$policy" 'if $policy == null then del(.config.policy) else .config.policy = $policy end' \
+    "$file" > "$tmp"
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+}
+
 # An advisory published after the build blocks the packages of the image when Composer resolves them again.
 # Logs these advisories and stops them from blocking. Composer still blocks a package for any other advisory.
 allow_locked_advisories() {
@@ -101,7 +118,7 @@ blocked_advisories() {
 }
 
 # Uses a checkout at /var/www/html/plugins/<folder> when its *_PATH is empty. A set *_VERSION wins over the checkout.
-# Detects on composer.json: the vendor/ tmpfs of docker-compose.yml makes empty folders when nothing is mounted.
+# Detects on composer.json: the vendor/ tmpfs of the compose file makes empty folders when nothing is mounted.
 detect_checkout() {
   local variable="$1" version_variable="$2" path="/var/www/html/plugins/$3"
 
@@ -119,53 +136,74 @@ detect_checkout() {
   log "Using the checkout in $path ($variable)"
 }
 
-apply_plugin_modes() {
-  local wanted applied="" sdk_required hint="" output blocked
+detect_seed() {
+  [ -f /var/www/html/plugins/seed/composer.json ] || return 0
+  SEED_PATH=/var/www/html/plugins/seed
+  log "Using the seed module in $SEED_PATH"
+}
+
+# The config.php of the image does not have the new modules.
+enable_modules() {
+  log "> bin/magento module:enable --all, module:disable of build/disabled-modules.sh"
+  as_www /usr/local/lib/magento-scripts/build/enable-modules.sh
+}
+
+install_plugin() {
+  local wanted applied="" sdk_required="" hint="" output blocked policy status=0
 
   detect_checkout PLUGIN_PATH PLUGIN_VERSION magento
   detect_checkout SDK_PATH SDK_VERSION sdk
-  detect_checkout HYVA_MODULE_PATH "" hyva-checkout
+  detect_seed
 
   [ -z "$PLUGIN_VERSION" ] || [ -z "$PLUGIN_PATH" ] || fail "Set PLUGIN_VERSION or PLUGIN_PATH, not both"
   [ -z "$SDK_VERSION" ] || [ -z "$SDK_PATH" ] || fail "Set SDK_VERSION or SDK_PATH, not both"
 
-  wanted="$(plugin_modes_hash)"
-  [ -e "$PLUGIN_MODES_MARKER" ] && applied="$(cat "$PLUGIN_MODES_MARKER")"
+  wanted="$(plugin_install_hash)"
+  [ -e "$PLUGIN_INSTALL_MARKER" ] && applied="$(cat "$PLUGIN_INSTALL_MARKER")"
   [ "$wanted" = "$applied" ] && return 0
 
-  [ -z "$applied" ] || restore_release_code
-  [ -n "$wanted" ] || return 0
+  [ -z "$applied" ] || reset_to_image_code
 
-  # Not a hash: after a failed Composer run, the next start restores the release code first
-  echo pending > "$PLUGIN_MODES_MARKER"
+  # Not a hash: after a failed Composer run, the next start resets the code first
+  echo pending > "$PLUGIN_INSTALL_MARKER"
 
-  sdk_required="$(required_sdk_version)"
   if [ -n "$SDK_VERSION$SDK_PATH" ]; then
+    sdk_required="$(required_sdk_version)"
     hint=". The plugin requires myparcelnl/sdk ${sdk_required:-<see its composer.json>}; use SDK_VERSION=\"dev-<branch> as <that version>\""
   fi
 
-  [ -z "$PLUGIN_VERSION" ] || add_vcs_package myparcel-magento https://github.com/myparcelnl/magento myparcelnl/magento "$PLUGIN_VERSION"
+  if [ -n "$PLUGIN_VERSION" ]; then
+    add_vcs_package myparcel-magento https://github.com/myparcelnl/magento myparcelnl/magento "$PLUGIN_VERSION"
+  elif [ -n "$PLUGIN_PATH" ]; then
+    add_path_package myparcel-magento PLUGIN_PATH "$PLUGIN_PATH"
+  else
+    # The newest release on Packagist
+    COMPOSER_PACKAGES+=(myparcelnl/magento)
+  fi
   [ -z "$SDK_VERSION" ] || add_vcs_package myparcel-sdk https://github.com/myparcelnl/sdk myparcelnl/sdk "$(sdk_constraint "$sdk_required")"
-  [ -z "$PLUGIN_PATH" ] || add_path_package myparcel-magento PLUGIN_PATH "$PLUGIN_PATH"
   [ -z "$SDK_PATH" ] || add_path_package myparcel-sdk SDK_PATH "$SDK_PATH" "$sdk_required"
-  [ -z "$HYVA_MODULE_PATH" ] || add_path_package hyva-checkout-myparcelnl HYVA_MODULE_PATH "$HYVA_MODULE_PATH"
+  [ -z "$SEED_PATH" ] || add_path_package myparcel-seed SEED_PATH "$SEED_PATH"
 
+  # Only for this Composer run: a later `composer update` of the developer blocks these advisories again
+  policy="$(jq -c '.config.policy // null' composer.json)"
   allow_locked_advisories
 
   log "> composer require ${COMPOSER_PACKAGES[*]}"
   output="$(mktemp)"
-  # Needs pipefail (entrypoint.sh): without it, the if reads the exit code of tee
-  if ! as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output"; then
+  # Needs pipefail (entrypoint.sh): without it, the exit code is the one of tee
+  as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" || status=$?
+  restore_policy "$policy" composer.json
+  if [ "$status" != 0 ]; then
     blocked="$(blocked_advisories "$output")"
     [ -z "$blocked" ] || fail "Composer blocks a package that is not in the image, because of the security advisories $blocked. The output above names the package. Change its version in the branch or checkout"
     fail "Composer could not install ${COMPOSER_PACKAGES[*]}$hint"
   fi
   rm -f "$output"
 
-  remove_compiled_files
+  enable_modules
   rm -rf var/cache var/page_cache var/view_preprocessed
-  printf '%s\n' "$wanted" > "$PLUGIN_MODES_MARKER"
-  PLUGIN_MODES_CHANGED=1
+  printf '%s\n' "$wanted" > "$PLUGIN_INSTALL_MARKER"
+  PLUGIN_INSTALL_CHANGED=1
 }
 
 # setup:di:compile loads every PHP file in a module folder, also the checkout's own vendor/ (from composer install for PhpStorm).
@@ -173,7 +211,7 @@ check_checkout_vendors() {
   local path
 
   [ "$MAGENTO_MODE" = production ] && [ ! -e generated/metadata/global.php ] || return 0
-  for path in "$PLUGIN_PATH" "$HYVA_MODULE_PATH"; do
+  for path in "$PLUGIN_PATH" "$SEED_PATH"; do
     if [ -n "$path" ] && [ -n "$(ls -A "$path/vendor" 2>/dev/null)" ]; then
       fail "$path/vendor is not empty, and setup:di:compile loads it. Mount an empty folder over it in the php container (compose: tmpfs: [$path/vendor])"
     fi

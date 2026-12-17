@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start sequence of the php container: wait for the services, sync the code, install or upgrade
-# Magento, set the base URLs and the deploy mode, then run php-fpm in the foreground.
+# Start sequence of the php container: wait for the services, copy the code, install the plugin, install or upgrade
+# Magento, set the base URLs and the deploy mode, compile in production mode, then run php-fpm in the foreground.
 set -euo pipefail
 
 : "${BASE_URL:=localhost}"
@@ -14,7 +14,6 @@ set -euo pipefail
 : "${SDK_VERSION:=}"
 : "${PLUGIN_PATH:=}"
 : "${SDK_PATH:=}"
-: "${HYVA_MODULE_PATH:=}"
 : "${DB_HOST:=db}"
 : "${DB_PORT:=3306}"
 : "${DB_NAME:=magento}"
@@ -22,11 +21,6 @@ set -euo pipefail
 : "${DB_PASSWORD:=magento}"
 : "${OPENSEARCH_HOST:=opensearch}"
 : "${OPENSEARCH_PORT:=9200}"
-: "${OPENSEARCH_SCHEME:=http}"
-: "${OPENSEARCH_USER:=}"
-: "${OPENSEARCH_PASSWORD:=}"
-: "${OPENSEARCH_INDEX_PREFIX:=magento}"
-: "${MAGENTO_CRYPT_KEY:=}"
 : "${SMTP_HOST:=}"
 FULL_URL="${FULL_URL%/}"
 export BASE_URL FULL_URL MAGENTO_MODE WITH_SEED SEED_SOURCES SMTP_HOST
@@ -47,7 +41,12 @@ scripts=/usr/local/lib/magento-scripts
 . "$scripts/_services.sh"
 # shellcheck source=_magento.sh
 . "$scripts/_magento.sh"
-. "$scripts/_composer-modes.sh"
+# shellcheck source=_plugin-install.sh
+. "$scripts/_plugin-install.sh"
+
+if [ "$ADMIN_PASSWORD" = admin123 ] && ! is_local_url "$FULL_URL"; then
+  fail "FULL_URL $FULL_URL is not a local address, and ADMIN_PASSWORD is the default admin123. A tunnel or a public address makes the admin reachable from the internet: set another ADMIN_PASSWORD"
+fi
 
 ready_marker=/tmp/magento-ready
 # The container file system survives a restart
@@ -57,7 +56,7 @@ cd /var/www/html
 wait_for_mariadb
 wait_for_opensearch
 sync_code
-apply_plugin_modes
+install_plugin
 disable_seed_module
 
 if ! database_is_installed; then
@@ -65,14 +64,14 @@ if ! database_is_installed; then
 else
   install_is_complete \
     || fail "A previous install did not finish. Find the cause in the log of that start. To install again, remove the shop data: docker compose down -v"
-  if [ ! -e app/etc/env.php ]; then
-    restore_env_php
-  fi
+  [ -e app/etc/env.php ] \
+    || fail "The database is installed, but app/etc/env.php is missing. To install again, remove the shop data: docker compose down -v"
   upgrade_magento
-  # var/ is not synced, so the cache still has config and pages of the old code. setup:upgrade flushes it.
-  if { [ "$CODE_SYNCED" = 1 ] || [ "$PLUGIN_MODES_CHANGED" = 1 ]; } && [ "$UPGRADED" = 0 ]; then
+  # var/ is not copied, so the cache still has config and pages of the old code. setup:upgrade flushes it.
+  if { [ "$CODE_SYNCED" = 1 ] || [ "$PLUGIN_INSTALL_CHANGED" = 1 ]; } && [ "$UPGRADED" = 0 ]; then
     magento cache:flush
   fi
+  apply_admin_password
 fi
 
 set_base_urls
@@ -80,7 +79,6 @@ if [ "$CONFIG_CHANGED" = 1 ]; then
   magento cache:clean config full_page
 fi
 set_deploy_mode
-clean_developer_files
 check_checkout_vendors
 compile_when_missing
 
