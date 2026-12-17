@@ -169,7 +169,7 @@ Composer does not install a package that has a known security advisory. For each
 | PKSA-f9j7-4qg7-xnh7 | predis/predis           | critical | 2.4.9                          | Magento 2.4.9 requires `^2.0`. No 2.x release has the fix. Both advisories need a Redis connection, and the image and the test stack use no Redis.                       | 2026-12-10 |
 | PKSA-b567-hr8h-6y87 | predis/predis           | medium   | 2.4.9                          | Same as PKSA-f9j7-4qg7-xnh7.                                                                                                                                             | 2026-12-10 |
 
-An advisory that is published after the build does not stop the start of a shop. Before the start installs the plugin, it runs `composer audit` on the lock file of the image and logs each advisory it finds as a warning. Composer ignores these advisories only while it installs the plugin; the start then puts back the Composer config of the image. A later `composer update` blocks them again. An advisory in a package that is not in the image still stops the start.
+An advisory that is published after the build does not stop the start of a shop. When an advisory blocks a package during the plugin install, the start logs it as a warning and runs `composer require` one more time with that advisory ignored. This applies to the packages of the image and to the packages of the plugin. After the install, the start puts back the Composer config of the image, so a later `composer update` blocks the advisory again.
 
 ### Environment variables
 

@@ -75,7 +75,7 @@ allow_advisories() {
   jq --argjson ids "$ids" '
     .config.policy.advisories["ignore-id"] |= (
       ((if type == "array" then map({(.): null}) | add else . end) // {})
-      + ($ids | map({(.): {reason: "Locked in the image", "on-block": true, "on-audit": false}}) | add // {})
+      + ($ids | map({(.): {reason: "Ignored by the plugin install of the start", "on-block": true, "on-audit": false}}) | add // {})
     )' "$file" > "$tmp"
   # cat, not mv: keeps the owner www-data
   cat "$tmp" > "$file"
@@ -93,28 +93,33 @@ restore_policy() {
   rm -f "$tmp"
 }
 
-# An advisory published after the build blocks the packages of the image when Composer resolves them again.
-# Logs these advisories and stops them from blocking. Composer still blocks a package for any other advisory.
-allow_locked_advisories() {
-  local audit ids
-
-  # composer audit exits with an error also when it finds advisories: only output without "advisories" is a failure
-  audit="$(as_www composer audit --locked --format=json 2>/dev/null || true)"
-  if ! ids="$(jq -ec 'if has("advisories") then [.advisories[]?[]?.advisoryId] | unique else null end' <<<"$audit" 2>/dev/null)"; then
-    log "WARNING: composer audit failed, so Composer can block a package of the image because of a new advisory"
-    return 0
-  fi
-  [ "$ids" != "[]" ] || return 0
-  jq -r '.advisories[]?[]? | "\(.advisoryId) \(.packageName): \(.title)"' <<<"$audit" | while IFS= read -r line; do
-    log "WARNING: security advisory in a package of the image: $line"
-  done
-  allow_advisories "$ids" composer.json
-}
-
 # Prints the advisory IDs in the output of a failed `composer require`, separated by spaces.
 # Reads the quoted list of Composer's message: a repository other than Packagist can use any ID format.
 blocked_advisories() {
   grep -oE 'security advisories \([^)]*\)' "$1" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | paste -sd ' ' - || true
+}
+
+# Runs composer require for COMPOSER_PACKAGES. When security advisories block a package, logs them and runs it once
+# more with them ignored: a new advisory must not stop a development shop. Writes the Composer output to $1.
+require_packages() {
+  local output="$1" blocked policy status=0
+  # The exit code of composer, not of tee. `local -` puts back the shell options on return.
+  local -
+  set -o pipefail
+
+  as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" && return 0
+  blocked="$(blocked_advisories "$output")"
+  [ -n "$blocked" ] || return 1
+
+  log "WARNING: the security advisories $blocked block a package. The output above names the package. The start ignores these advisories for this install"
+  # Only for this Composer run: a later `composer update` of the developer blocks these advisories again
+  policy="$(jq -c '.config.policy // null' composer.json)"
+  # shellcheck disable=SC2086 # one argument per ID
+  allow_advisories "$(jq -cn '$ARGS.positional' --args $blocked)" composer.json
+  log "> composer require ${COMPOSER_PACKAGES[*]}, with these advisories ignored"
+  as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" || status=$?
+  restore_policy "$policy" composer.json
+  return "$status"
 }
 
 # Uses a checkout at /var/www/html/plugins/<folder> when its *_PATH is empty. A set *_VERSION wins over the checkout.
@@ -149,7 +154,7 @@ enable_modules() {
 }
 
 install_plugin() {
-  local wanted applied="" sdk_required="" hint="" output blocked policy status=0
+  local wanted applied="" sdk_required="" hint="" output
 
   detect_checkout PLUGIN_PATH PLUGIN_VERSION magento
   detect_checkout SDK_PATH SDK_VERSION sdk
@@ -184,20 +189,9 @@ install_plugin() {
   [ -z "$SDK_PATH" ] || add_path_package myparcel-sdk SDK_PATH "$SDK_PATH" "$sdk_required"
   [ -z "$SEED_PATH" ] || add_path_package myparcel-seed SEED_PATH "$SEED_PATH"
 
-  # Only for this Composer run: a later `composer update` of the developer blocks these advisories again
-  policy="$(jq -c '.config.policy // null' composer.json)"
-  allow_locked_advisories
-
   log "> composer require ${COMPOSER_PACKAGES[*]}"
   output="$(mktemp)"
-  # Needs pipefail (entrypoint.sh): without it, the exit code is the one of tee
-  as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" || status=$?
-  restore_policy "$policy" composer.json
-  if [ "$status" != 0 ]; then
-    blocked="$(blocked_advisories "$output")"
-    [ -z "$blocked" ] || fail "Composer blocks a package that is not in the image, because of the security advisories $blocked. The output above names the package. Change its version in the branch or checkout"
-    fail "Composer could not install ${COMPOSER_PACKAGES[*]}$hint"
-  fi
+  require_packages "$output" || fail "Composer could not install ${COMPOSER_PACKAGES[*]}$hint"
   rm -f "$output"
 
   enable_modules
