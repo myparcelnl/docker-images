@@ -79,7 +79,7 @@ cmd_check() {
   check "the start allows an advisory of the image without blocking and keeps the accepted ones" "$image" "
     $scripts && cp composer.json composer.lock /tmp/ && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/composer.json \
       && jq -e --argjson accepted '$advisories' '.config.policy.advisories[\"ignore-id\"]
-        | .[\"PKSA-0000-0000-0000\"] == {reason: \"Locked in the image\", \"on-block\": true, \"on-audit\": false}
+        | .[\"PKSA-0000-0000-0000\"] == {reason: \"Ignored by the plugin install of the start\", \"on-block\": true, \"on-audit\": false}
           and (keys - [\"PKSA-0000-0000-0000\"]) == (\$accepted | sort)' /tmp/composer.json \
       && COMPOSER=/tmp/composer.json composer audit --locked --format=json | jq -e .advisories"
   check "the start puts back the Composer policy after the plugin install" "$image" "
@@ -89,21 +89,20 @@ cmd_check() {
       && echo '{\"config\":{}}' > /tmp/empty.json && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/empty.json \
       && restore_policy null /tmp/empty.json && jq -e '.config == {}' /tmp/empty.json"
   # phpmailer/phpmailer 6.0.0 stands in for a package with a new advisory. The checks run as www-data, without runuser.
-  check "the start logs an advisory of a locked package and lets Composer install that package" "$image" "
-    $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" \
-      && echo '{\"require\":{\"phpmailer/phpmailer\":\"6.0.0\"}}' > composer.json \
-      && echo '{\"packages\":[{\"name\":\"phpmailer/phpmailer\",\"version\":\"v6.0.0\",\"type\":\"library\"}],\"packages-dev\":[]}' > composer.lock \
-      && allow_locked_advisories > log && grep -q 'WARNING: security advisory in a package of the image: PKSA-' log \
-      && composer require --dry-run --no-progress phpmailer/phpmailer:6.0.0"
   check "the start names the advisories that block a package that is not in the image" "$image" "
     $scripts && cd \"\$(mktemp -d)\" && echo '{}' > composer.json \
       && ! composer require --dry-run --no-progress phpmailer/phpmailer:6.0.0 > out 2>&1 \
       && blocked_advisories out | grep -qE '^PKSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}( |\$)' \
       && echo 'affected by security advisories (\"GHSA-2x4m-9wpq-hj5x\", \"CVE-2026-1234\")' > other \
       && test \"\$(blocked_advisories other)\" = 'CVE-2026-1234 GHSA-2x4m-9wpq-hj5x'"
-  check "the start warns when composer audit fails" "$image" "
-    $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" && echo '{' > composer.json \
-      && allow_locked_advisories > log && grep -q 'WARNING: composer audit failed' log"
+  check "the start installs a package that an advisory blocks, with a warning, and puts back the policy" "$image" "
+    $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" && echo '{}' > composer.json \
+      && COMPOSER_PACKAGES=(phpmailer/phpmailer:6.0.0) && require_packages out > log 2>&1 \
+      && grep -q 'WARNING: the security advisories PKSA-' log && test -d vendor/phpmailer/phpmailer \
+      && jq -e '.config.policy == null' composer.json"
+  check "the start fails on a Composer error that is not an advisory" "$image" "
+    $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" && echo '{}' > composer.json \
+      && COMPOSER_PACKAGES=(myparcelnl/no-such-package) && ! require_packages out > log 2>&1 && ! grep -q WARNING log"
   check "no repo.magento.com in auth.json or composer.json" "$image" \
     '! grep -qri "repo.magento.com" auth.json composer.json 2>/dev/null'
   # Without a mail server, msmtp must fail on the connection, not on its own options
