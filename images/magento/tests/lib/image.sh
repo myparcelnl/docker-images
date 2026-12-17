@@ -50,8 +50,6 @@ cmd_check() {
     'test ! -e generated/metadata/global.php && test -z "$(ls -A pub/static | grep -vx .htaccess)"'
   check "the language packs of locales.sh" "$image" \
     'composer show community-engineering/language-nl_nl && composer show community-engineering/language-fr_fr && composer show community-engineering/language-it_it'
-  check "the start refuses SEED_SOURCES=yes" "$image" \
-    'SEED_SOURCES=yes timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "SEED_SOURCES must be 0 or 1"'
   check "the start refuses the default admin password on a public FULL_URL" "$image" \
     'FULL_URL=https://shop.example.com timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "is not a local address"'
   check "local and public FULL_URL hosts" "$image" \

@@ -58,6 +58,9 @@ cmd_run() {
   expect "admin/security/password_lifetime = 0" config_is admin/security/password_lifetime 0
   expect "admin/security/session_lifetime = 86400" config_is admin/security/session_lifetime 86400
   expect "install marker is set" config_is dev/myparcel_image/install_complete 1
+  expect "the start installs EXTRA_PACKAGES and the packages in plugins/extra" in_php \
+    'jq -e ".require[\"psr/link\"]" composer.json && test "$(readlink -f vendor/myparcelnl/smoke-extra-package)" = /var/www/html/plugins/extra/smoke'
+  expect "the first install runs FIRST_INSTALL_COMMAND" in_php 'test -e var/first-install-command-ran'
 
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
