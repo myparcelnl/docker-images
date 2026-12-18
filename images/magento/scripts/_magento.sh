@@ -85,10 +85,7 @@ set_deploy_mode() {
 
 deploy_static_content() {
   log "> bin/magento setup:static-content:deploy"
-  # shellcheck disable=SC2046 # one argument per locale
-  as_www php bin/magento setup:static-content:deploy -f --jobs=4 \
-    --theme Magento/luma --theme Magento/backend \
-    $(/usr/local/lib/magento-scripts/build/locales.sh)
+  as_www /usr/local/lib/magento-scripts/build/deploy-static-content.sh
   # Outside production mode, Magento writes deployed_version.txt also without a deploy, so the start checks this file.
   # Not a dotfile: the static cleanup of Magento (Flush Static Files Cache) must remove it.
   as_www touch pub/static/myparcel_deployed.txt
