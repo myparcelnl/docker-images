@@ -1,0 +1,18 @@
+# Test stack copy of docker-magento docker/config/nginx/templates/default.conf.template. Keep the lines below the same.
+# Magento site for the nginx:alpine web container. TLS ends at Traefik or the load balancer; nginx serves only http.
+# No HTTPS fastcgi_param: Magento's default web/secure/offloader_header is X-Forwarded-Proto, which nginx passes to PHP.
+upstream fastcgi_backend {
+  server php:9000;
+}
+
+server {
+  listen 80 default_server;
+  server_name _;
+  # The same limit as upload_max_filesize and post_max_size of the php image; the nginx default is 1 MB
+  client_max_body_size 64M;
+
+  set $MAGE_ROOT /var/www/html;
+
+  # In the web-data volume after the php container synced the code
+  include /var/www/html/nginx.conf.sample;
+}

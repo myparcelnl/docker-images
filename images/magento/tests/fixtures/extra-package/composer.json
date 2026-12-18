@@ -1,0 +1,6 @@
+{
+  "name": "myparcelnl/smoke-extra-package",
+  "description": "Stub for the smoke test of the plugins/extra folder of the Magento image.",
+  "type": "library",
+  "license": "MIT"
+}
