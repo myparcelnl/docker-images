@@ -25,6 +25,11 @@ cmd_run() {
   fi
 
   stack down -v --remove-orphans >/dev/null 2>&1
+  # Otherwise web does not start, and the checks test the other server on that port
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "Port $port is in use, for example by a stack that SMOKE_KEEP=1 kept. Stop it, or set WEB_PORT." >&2
+    exit 1
+  fi
   echo "Starting $image as project $PROJECT on port $port"
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   SINCE_FIRST_START="$since"
