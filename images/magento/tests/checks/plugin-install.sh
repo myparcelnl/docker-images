@@ -6,12 +6,13 @@ plugin_link_is() {
   [ "$(in_php 'readlink -f vendor/myparcelnl/magento')" = "$1" ] && in_php 'test ! -e app/code/MyParcelNL'
 }
 
-# Sets CHECKOUT to a plugin checkout with its own vendor/, as a developer has it for PhpStorm.
+# Sets CHECKOUT to a plugin checkout of a commit (2nd argument) with its own vendor/, as a developer has it for PhpStorm.
 prepare_checkout() {
   CHECKOUT="${PLUGIN_CHECKOUT:-$SMOKE_TMP/magento}"
 
   if [ ! -d "$CHECKOUT" ]; then
-    git clone -q --depth 1 https://github.com/myparcelnl/magento "$CHECKOUT" || return 1
+    { git init -q "$CHECKOUT" && git -C "$CHECKOUT" fetch -q --depth 1 https://github.com/myparcelnl/magento "$2" \
+      && git -C "$CHECKOUT" checkout -q FETCH_HEAD; } || return 1
   fi
   # Not only the folder: Docker makes an empty vendor/ on the host for the tmpfs mount point
   if [ ! -e "$CHECKOUT/vendor/autoload.php" ]; then
@@ -41,8 +42,9 @@ checkout_file_count() {
   find "$CHECKOUT" -path "$CHECKOUT/vendor" -prune -o -type f -print | wc -l | tr -d ' '
 }
 
-sdk_commit_is() {
-  [ -n "$1" ] && [ "$(in_php "composer show --format=json myparcelnl/sdk | jq -r '.source.reference'")" = "$1" ]
+# Arguments: the package and the commit.
+package_commit_is() {
+  [ -n "$2" ] && [ "$(in_php "composer show --format=json $1 | jq -r '.source.reference'")" = "$2" ]
 }
 
 # Arguments: the URL, and the SDK version, commit and requirement of the plugin release.
@@ -60,7 +62,7 @@ sdk_install_checks() {
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
   # The release has the same commit: only the version shows the branch
-  if wait_ready "$since" 60 && package_version_is myparcelnl/sdk dev-main && sdk_commit_is "$commit" \
+  if wait_ready "$since" 60 && package_version_is myparcelnl/sdk dev-main && package_commit_is myparcelnl/sdk "$commit" \
     && http_ok "$url/"; then
     pass "SDK from a branch, pinned to the commit of $version"
   else
@@ -88,29 +90,32 @@ sdk_install_checks() {
 }
 
 plugin_install_checks() {
-  local url="http://localhost:$1" image release since start state id files sdk
+  local url="http://localhost:$1" image release commit since start state id files sdk
 
   image="$(stack ps --format '{{.Image}}' php)"
   # The release that the first start installed
   release="$(in_php "composer show --format=json myparcelnl/magento | jq -r '.versions[0]'")"
+  # The branch and the checkout use the commit of that release: a change on plugin main must not stop the image tags
+  commit="$(in_php "composer show --format=json myparcelnl/magento | jq -r '.source.reference // empty'")"
   expect "empty plugins/<name>/vendor folders do not count as a checkout" release_without_checkout "$release"
   # Read while the stack runs the release: the SDK checks need the SDK of the release
   sdk="$(in_php "composer show --format=json myparcelnl/sdk | jq -r '.versions[0] + \" \" + .source.reference'
     jq -r '.require[\"myparcelnl/sdk\"] // empty' vendor/myparcelnl/magento/composer.json")"
 
-  prepare_checkout "$image" || echo "  Could not prepare the plugin checkout" >&2
+  prepare_checkout "$image" "$commit" || echo "  Could not prepare the plugin checkout" >&2
   stack down -v --remove-orphans >/dev/null 2>&1
   STACK_FILES=(-f "$(checkout_compose_file magento)")
   # Also a first install without extras: an empty plugins/extra/smoke and empty settings
   mkdir -p "$SMOKE_TMP/no-extra"
-  COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_VERSION=dev-main EXTRA_PACKAGES= FIRST_INSTALL_COMMAND= EXTRA_PACKAGE_SOURCE="$SMOKE_TMP/no-extra")
+  COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_VERSION="dev-main#$commit" EXTRA_PACKAGES= FIRST_INSTALL_COMMAND= EXTRA_PACKAGE_SOURCE="$SMOKE_TMP/no-extra")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && package_version_is myparcelnl/magento dev-main && http_ok "$url/"; then
-    pass "plugin from a branch"
+  if wait_ready "$since" 60 && package_version_is myparcelnl/magento dev-main \
+    && package_commit_is myparcelnl/magento "$commit" && http_ok "$url/"; then
+    pass "plugin from a branch, pinned to the commit of $release"
   else
-    fail "plugin from a branch"
+    fail "plugin from a branch, pinned to the commit of $release"
   fi
   expect "the first start of a branch deploys the static content" styles_ok "$url/"
   expect "a first install without extras installs no extra package and runs no command" in_php \
