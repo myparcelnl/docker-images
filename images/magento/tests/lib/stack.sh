@@ -8,14 +8,18 @@ stack() {
   env "${COMPOSE_ENV[@]}" docker compose -p "$PROJECT" -f "$IMAGE_DIR/tests/compose.yml" ${STACK_FILES[@]+"${STACK_FILES[@]}"} "$@"
 }
 
-# Waits until the php container printed the ready line after the given time, or stopped.
+# Waits until the php container printed the ready line after the given time and php-fpm accepts, or stopped.
 wait_ready() {
   local since="$1" timeout="${2:-1200}" start=$SECONDS id
 
   while [ $((SECONDS - start)) -lt "$timeout" ]; do
     id="$(stack ps -a -q php)"
     if [ -n "$id" ]; then
-      grep -q 'Magento is ready at ' <<<"$(docker logs --since "$since" "$id" 2>&1)" && return 0
+      # The start prints the ready line just before php-fpm listens: without the port check, nginx can answer 502
+      if grep -q 'Magento is ready at ' <<<"$(docker logs --since "$since" "$id" 2>&1)" \
+        && docker exec "$id" bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000' 2>/dev/null; then
+        return 0
+      fi
       [ "$(docker inspect -f '{{.State.Status}}' "$id")" = exited ] && break
     fi
     sleep 5
