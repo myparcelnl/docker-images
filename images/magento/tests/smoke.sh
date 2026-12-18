@@ -9,7 +9,7 @@
 #                                    entrypoint edge cases and the plugin install checks.
 #                                    WEB_PORT (8808) sets the web port and BIND_ADDRESS (127.0.0.1) its host address;
 #                                    SMOKE_KEEP=1 keeps the stack afterwards.
-#                                    PLUGIN_CHECKOUT: plugin checkout for the local checkout check (default: a fresh clone).
+#                                    PLUGIN_CHECKOUT: plugin checkout for the local checkout check (default: the commit of the installed release).
 #                                    Without vendor/autoload.php, the smoke runs composer install in it.
 set -euo pipefail
 
