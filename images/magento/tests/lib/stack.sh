@@ -143,14 +143,9 @@ admin_config_page() {
 }
 
 # Braintree's system.js needs Prototype.js, which the admin no longer loads, and breaks the JS of every config page.
-# One retry after 5 s: the first admin visit after an install failed once without a known cause.
 config_page_without_braintree() {
   local page
 
-  if ! page="$(admin_config_page "$1")"; then
-    sleep 5
-    page="$(admin_config_page "$1")" || return 1
-    echo "  admin config page: passed on the second try" >&2
-  fi
+  page="$(admin_config_page "$1")" || return 1
   ! grep -q 'PayPal_Braintree/js/system' <<<"$page"
 }
