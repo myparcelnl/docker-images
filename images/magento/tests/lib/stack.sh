@@ -63,9 +63,10 @@ styles_ok() {
   [ -n "$css" ] && http_ok "$css"
 }
 
-# Prints the start of the newest Magento error report and the end of exception.log to stderr.
+# Prints the start of the newest Magento error report and the end of exception.log to stderr. The time of the report
+# shows whether it belongs to the failure.
 magento_error_report() {
-  in_php 'f="$(ls -t var/report/* 2>/dev/null | head -1)"; [ -z "$f" ] || head -c 3000 "$f"; echo; tail -c 3000 var/log/exception.log 2>/dev/null' >&2 || true
+  in_php 'f="$(ls -t var/report/* 2>/dev/null | head -1)"; [ -z "$f" ] || { echo "$f, written $(date -u -r "$f" +%H:%M:%SZ)"; head -c 3000 "$f"; }; echo; tail -c 3000 var/log/exception.log 2>/dev/null' >&2 || true
 }
 
 config_is() {
@@ -132,9 +133,11 @@ admin_get() {
   curl -sS -L -c "$jar" -b "$jar" -o "$file" -w '%{http_code}' "$@"
 }
 
-# Prints the failed step of admin_config_page, with the HTTP code and the title of the page, to stderr.
+# Prints the failed step of admin_config_page, with the HTTP code and the title of the page, to stderr. On an HTTP 500,
+# also prints the Magento error report.
 admin_step_failed() {
   echo "  admin config page: $1 (HTTP $2, title: $(grep -o '<title>[^<]*' "$3" | head -1 | sed 's/<title>//'))" >&2
+  [ "$2" != 500 ] || magento_error_report
 }
 
 # Logs in to the admin and prints Stores > Configuration. Follows the menu link, because admin URLs carry a secret key.
