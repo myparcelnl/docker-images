@@ -42,8 +42,13 @@ config_value() {
     "SELECT value FROM core_config_data WHERE scope = 'default' AND scope_id = 0 AND path = '$1'"
 }
 
+# Prints the HTTP code of a GET of the URL.
+http_code() {
+  curl -sS -o /dev/null -w '%{http_code}' "$1"
+}
+
 http_ok() {
-  [ "$(curl -sS -o /dev/null -w '%{http_code}' "$1")" = 200 ]
+  [ "$(http_code "$1")" = 200 ]
 }
 
 # The page gives 200 also when pub/static is empty, so this follows its stylesheet link.

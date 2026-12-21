@@ -3,7 +3,7 @@
 # missing env.php, developer mode and a search timeout. Sourced by smoke.sh.
 
 lifecycle_checks() {
-  local port="$1" since start id env_sum state
+  local port="$1" since start id env_sum state reason code
 
   stack down >/dev/null 2>&1
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -21,13 +21,27 @@ lifecycle_checks() {
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack restart php >/dev/null
-  if wait_ready "$since" \
-    && stack exec -T php bash -c 'test ! -e vendor/smoke-marker && cmp -s .build-stamp /opt/magento/.build-stamp' \
-    && [ "$(stack exec -T php md5sum app/etc/env.php)" = "$env_sum" ] \
-    && http_ok "http://localhost:$port/"; then
+  reason=""
+  if ! wait_ready "$since"; then
+    reason="no ready line"
+  elif ! stack exec -T php test ! -e vendor/smoke-marker; then
+    reason="vendor/ of the old image is still there"
+  elif ! stack exec -T php cmp -s .build-stamp /opt/magento/.build-stamp; then
+    reason=".build-stamp is not the one of the new image"
+  elif [ "$(stack exec -T php md5sum app/etc/env.php)" != "$env_sum" ]; then
+    reason="app/etc/env.php changed"
+  else
+    # curl prints 000 and fails when it cannot connect: that must be a FAIL line, not the end of the run
+    code="$(http_code "http://localhost:$port/")" || true
+    if [ "$code" != 200 ]; then
+      reason="GET / returned HTTP $code"
+      magento_error_report
+    fi
+  fi
+  if [ -z "$reason" ]; then
     pass "image update copies the code"
   else
-    fail "image update copies the code"
+    fail "image update copies the code ($reason)"
   fi
   echo "  Start after image update took $((SECONDS - start)) s"
   expect "image update installs the plugin again" log_has_since "$since" 'composer require myparcelnl/magento'
