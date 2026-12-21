@@ -52,6 +52,8 @@ cd /var/www/html
 wait_for_mariadb
 wait_for_opensearch
 sync_code
+# On every start: sync_code skips an unchanged build, and the volume of an older image has no session folder
+install -d -o www-data -g www-data var/session
 install_plugin
 
 if ! database_is_installed; then

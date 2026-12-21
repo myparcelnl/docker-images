@@ -72,6 +72,9 @@ cmd_check() {
     'php-fpm -t && php-fpm -tt 2>&1 | grep -q "listen = 9000"'
   check "session.gc_probability is 0 in the CLI and in FPM" "$image" \
     'php -i | grep "^session.gc_probability => 0 => 0\$" >/dev/null && php-fpm -i | grep "^session.gc_probability => 0 => 0\$" >/dev/null'
+  check "session.save_path is var/session in the CLI and in FPM" "$image" \
+    'php -i | grep "^session.save_path => /var/www/html/var/session => /var/www/html/var/session\$" >/dev/null \
+      && php-fpm -i | grep "^session.save_path => /var/www/html/var/session => /var/www/html/var/session\$" >/dev/null'
   check "Composer accepts only the advisories in versions.json" "$image" \
     "test \"\$(jq -c '.config.policy.advisories[\"ignore-id\"] // []' composer.json)\" = '$advisories'"
   check "Composer audit and advisory blocking are on" "$image" "$COMPOSER_POLICY_ON"

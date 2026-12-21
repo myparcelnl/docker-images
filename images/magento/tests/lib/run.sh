@@ -47,6 +47,8 @@ cmd_run() {
 
   expect "GET / returns 200" http_ok "http://localhost:$port/"
   expect "GET /admin/ returns 200" http_ok "http://localhost:$port/admin/"
+  expect "the admin page stores its session in var/session" in_php \
+    'test "$(stat -c %U var/session)" = www-data && ls var/session/sess_* >/dev/null'
   expect "the start deploys the static content" styles_ok "http://localhost:$port/"
   expect "deploy mode is production" in_php 'bin/magento deploy:mode:show | grep -q production'
   expect "the start installs a plugin release" in_php \
