@@ -74,7 +74,7 @@ cmd_check() {
     "test \"\$(jq -c '.config.policy.advisories[\"ignore-id\"] // []' composer.json)\" = '$advisories'"
   check "Composer audit and advisory blocking are on" "$image" "$COMPOSER_POLICY_ON"
   # A fixed ID: the real advisories of the image change over time. Composer audit fails on a wrong ignore-id shape.
-  check "the start allows an advisory of the image without blocking and keeps the accepted ones" "$image" "
+  check "the start ignores a blocking advisory and keeps the accepted ones" "$image" "
     $scripts && cp composer.json composer.lock /tmp/ && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/composer.json \
       && jq -e --argjson accepted '$advisories' '.config.policy.advisories[\"ignore-id\"]
         | .[\"PKSA-0000-0000-0000\"] == {reason: \"Ignored by the plugin install of the start\", \"on-block\": true, \"on-audit\": false}
@@ -87,7 +87,7 @@ cmd_check() {
       && echo '{\"config\":{}}' > /tmp/empty.json && allow_advisories '[\"PKSA-0000-0000-0000\"]' /tmp/empty.json \
       && restore_policy null /tmp/empty.json && jq -e '.config == {}' /tmp/empty.json"
   # phpmailer/phpmailer 6.0.0 stands in for a package with a new advisory. The checks run as www-data, without runuser.
-  check "the start names the advisories that block a package that is not in the image" "$image" "
+  check "the start reads the blocking advisory IDs from the Composer output" "$image" "
     $scripts && cd \"\$(mktemp -d)\" && echo '{}' > composer.json \
       && ! composer require --dry-run --no-progress phpmailer/phpmailer:6.0.0 > out 2>&1 \
       && blocked_advisories out | grep -qE '^PKSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}( |\$)' \

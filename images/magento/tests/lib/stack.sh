@@ -50,8 +50,17 @@ http_ok() {
 styles_ok() {
   local css
 
-  css="$(curl -fsS --max-time 30 "$1" | grep -oE 'href="[^"]*/css/styles-m\.css"' | head -1 | sed 's/^href="//; s/"$//')"
+  if ! css="$(curl -fsS --max-time 30 "$1")"; then
+    magento_error_report
+    return 1
+  fi
+  css="$(grep -oE 'href="[^"]*/css/styles-m\.css"' <<<"$css" | head -1 | sed 's/^href="//; s/"$//')"
   [ -n "$css" ] && http_ok "$css"
+}
+
+# Prints the start of the newest Magento error report and the end of exception.log to stderr.
+magento_error_report() {
+  in_php 'f="$(ls -t var/report/* 2>/dev/null | head -1)"; [ -z "$f" ] || head -c 3000 "$f"; echo; tail -c 3000 var/log/exception.log 2>/dev/null' >&2 || true
 }
 
 config_is() {
@@ -111,10 +120,10 @@ package_version_is() {
   [ "$(in_php "composer show --format=json $1 | jq -r '.versions[0]'")" = "$2" ]
 }
 
-# Fetches a page of the admin with the cookies of $jar (of the caller) into a file. Prints the HTTP code.
+# Fetches a page of the admin with the cookie jar $1 into the file $2. Prints the HTTP code.
 admin_get() {
-  local file="$1"
-  shift
+  local jar="$1" file="$2"
+  shift 2
   curl -sS -L -c "$jar" -b "$jar" -o "$file" -w '%{http_code}' "$@"
 }
 
@@ -129,14 +138,14 @@ admin_config_page() {
 
   dir="$(mktemp -d "$SMOKE_TMP/admin.XXXXXX")"
   jar="$dir/cookies"
-  code="$(admin_get "$dir/login.html" "$url/admin/")"
+  code="$(admin_get "$jar" "$dir/login.html" "$url/admin/")"
   key="$(grep -oE 'name="form_key"[^>]*value="[^"]*"' "$dir/login.html" | head -1 | sed 's/.*value="//; s/"$//')"
   [ -n "$key" ] || { admin_step_failed "no form_key on the login page" "$code" "$dir/login.html"; return 1; }
-  code="$(admin_get "$dir/dashboard.html" --data-urlencode "form_key=$key" \
+  code="$(admin_get "$jar" "$dir/dashboard.html" --data-urlencode "form_key=$key" \
     --data-urlencode 'login[username]=admin' --data-urlencode 'login[password]=admin123' "$url/admin/")"
   config="$(grep -oE 'href="[^"]*/admin/system_config/[^"]*"' "$dir/dashboard.html" | head -1 | sed 's/^href="//; s/"$//')"
   [ -n "$config" ] || { admin_step_failed "no Stores > Configuration link after the login" "$code" "$dir/dashboard.html"; return 1; }
-  code="$(admin_get "$dir/config.html" "$config")"
+  code="$(admin_get "$jar" "$dir/config.html" "$config")"
   grep -q 'id="config-edit-form"' "$dir/config.html" \
     || { admin_step_failed "no configuration form" "$code" "$dir/config.html"; return 1; }
   cat "$dir/config.html"

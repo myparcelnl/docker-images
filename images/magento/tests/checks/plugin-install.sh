@@ -104,6 +104,24 @@ plugin_install_checks() {
 
   prepare_checkout "$image" "$commit" || echo "  Could not prepare the plugin checkout" >&2
   stack down -v --remove-orphans >/dev/null 2>&1
+
+  # A first install with a failing FIRST_INSTALL_COMMAND, on new volumes. stack run gives the container id for wait_exit
+  STACK_FILES=()
+  COMPOSE_ENV=("${BASE_ENV[@]}")
+  stack up -d --wait db opensearch >/dev/null 2>&1 || true
+  start=$SECONDS
+  id="$(stack run -d --no-deps -e 'FIRST_INSTALL_COMMAND=exit 3' php)"
+  state="$(wait_exit "$id" 900)"
+  if [ "${state% *}" = exited ] && [ "$state" != "exited 0" ] \
+    && grep -q 'FIRST_INSTALL_COMMAND failed: exit 3' <<<"$(docker logs "$id" 2>&1)" \
+    && ! grep -q 'Magento is ready at ' <<<"$(docker logs "$id" 2>&1)"; then
+    pass "a failing FIRST_INSTALL_COMMAND stops the first start"
+  else
+    fail "a failing FIRST_INSTALL_COMMAND stops the first start ($state)"
+  fi
+  echo "  First start with a failing FIRST_INSTALL_COMMAND took $((SECONDS - start)) s"
+  docker rm -f "$id" >/dev/null
+  stack down -v --remove-orphans >/dev/null 2>&1
   STACK_FILES=(-f "$(checkout_compose_file magento)")
   # Also a first install without extras: an empty plugins/extra/smoke and empty settings
   mkdir -p "$SMOKE_TMP/no-extra"
@@ -136,6 +154,19 @@ plugin_install_checks() {
     fail "back to the release ($release)"
   fi
   echo "  Back to the release took $((SECONDS - start)) s"
+
+  # Only the extras change: the plugin install must run again
+  COMPOSE_ENV=("${BASE_ENV[@]}" EXTRA_PACKAGES=)
+  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  start=$SECONDS
+  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
+  if wait_ready "$since" 60 && log_has_since "$since" 'Resetting the Magento code' \
+    && in_php '! jq -e ".require[\"psr/link\"]" composer.json >/dev/null' && http_ok "$url/"; then
+    pass "a change of EXTRA_PACKAGES alone installs again"
+  else
+    fail "a change of EXTRA_PACKAGES alone installs again"
+  fi
+  echo "  Start after an EXTRA_PACKAGES change took $((SECONDS - start)) s"
 
   STACK_FILES=(-f "$(checkout_compose_file custom)")
   COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_PATH=/var/www/html/plugins/custom)
