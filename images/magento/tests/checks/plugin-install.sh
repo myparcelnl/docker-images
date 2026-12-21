@@ -42,7 +42,7 @@ checkout_file_count() {
   find "$CHECKOUT" -path "$CHECKOUT/vendor" -prune -o -type f -print | wc -l | tr -d ' '
 }
 
-# Arguments: the package and the commit.
+# Succeeds when the installed package $1 is at the commit $2.
 package_commit_is() {
   [ -n "$2" ] && [ "$(in_php "composer show --format=json $1 | jq -r '.source.reference'")" = "$2" ]
 }

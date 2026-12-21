@@ -101,8 +101,8 @@ blocked_advisories() {
   grep -oE 'security advisories \([^)]*\)' "$1" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | paste -sd ' ' - || true
 }
 
-# Runs composer require for COMPOSER_PACKAGES. When security advisories block a package, logs them and runs it once
-# more with them ignored: a new advisory must not stop a development shop. Writes the Composer output to $1.
+# Runs composer require for COMPOSER_PACKAGES and writes the output to $1. When security advisories block it, retries
+# once with them ignored, so that a new advisory does not stop a development shop.
 require_packages() {
   local output="$1" blocked policy status=0
   # The exit code of composer, not of tee. `local -` puts back the shell options on return.
@@ -147,7 +147,7 @@ detect_checkout() {
   log "Using the checkout in $path ($variable)"
 }
 
-# Each folder in /var/www/html/plugins/extra with a composer.json becomes a path package, for example a seed module.
+# Collects each folder in /var/www/html/plugins/extra with a composer.json in EXTRA_PATHS, for example a seed module.
 detect_extra_packages() {
   local path
 

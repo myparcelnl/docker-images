@@ -60,7 +60,7 @@ apply_admin_settings() {
   set_config admin/security/session_lifetime 86400
 }
 
-# For example a seed command. A failure stops the start before the install marker is set.
+# Runs FIRST_INSTALL_COMMAND once after setup:install. A failure stops the start before the install marker is set.
 run_first_install_command() {
   [ -n "$FIRST_INSTALL_COMMAND" ] || return 0
   log "> $FIRST_INSTALL_COMMAND"
