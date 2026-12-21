@@ -124,7 +124,7 @@ images/magento/tests/smoke.sh check 2.4.8-p5 8.3
 
 `smoke.sh` loads the helpers and the commands `build`, `check` and `run` from `tests/lib/`, and the scenarios per task from `tests/checks/`; `run --quick` uses no file from that folder. Put a new check in the file of its task.
 
-The smoke test runs the image in `images/magento/tests/compose.yml`, with nginx, MariaDB and OpenSearch. To start that stack yourself, give the image tag and the versions from the table below, and open http://localhost:8808:
+The smoke test runs the image in `images/magento/tests/compose.yml`, with nginx, MariaDB and OpenSearch. To look into a failed check, start that stack yourself: give the image tag and the versions from the table below, and open http://localhost:8808:
 
 ```shell
 IMAGE=ghcr.io/myparcelnl/magento:2.4.8-php8.3 MARIADB_VERSION=11.8 OPENSEARCH_VERSION=3.10.0 \
@@ -133,10 +133,7 @@ IMAGE=ghcr.io/myparcelnl/magento:2.4.8-php8.3 MARIADB_VERSION=11.8 OPENSEARCH_VE
 
 Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first start need it.
 
-The shop listens on 127.0.0.1 only, because it has the admin login `admin` / `admin123` and no two-factor authentication. To open it to your network, for example for a phone, set `BIND_ADDRESS=0.0.0.0` and `FULL_URL=http://<address of your computer>:8808`. Magento redirects every other URL to `FULL_URL`.
-
-> [!WARNING]
-> A tunnel, for example for webhooks, makes the shop reachable from the internet. The shop then has the accepted advisories below and no two-factor authentication. Set `ADMIN_PASSWORD` before you use a tunnel. When the host of `FULL_URL` is not `localhost`, a loopback or private IPv4 address or `*.dev.myparcel.nl`, the start stops with the default password, and it sets `ADMIN_PASSWORD` on the existing admin user.
+The stack is for tests only. It listens on 127.0.0.1, and the shop has the admin login `admin` / `admin123` without two-factor authentication.
 
 ### Versions
 
@@ -164,7 +161,7 @@ Composer does not install a package that has a known security advisory. For each
 | PKSA-kbc7-dq62-pt7d | spomky-labs/otphp         | high     | 2.4.6-p15                      | Only `Magento_TwoFactorAuth` uses this package, and the image disables that module. Magento 2.4.6 requires `^10.0`, which has no fix.                                                                                                                | 2026-11-24 |
 | PKSA-qv5y-crcz-9nxw | spomky-labs/otphp         | medium   | 2.4.6-p15                      | Same as PKSA-kbc7-dq62-pt7d.                                                                                                                                                                                                                         | 2026-11-24 |
 | PKSA-t85t-2sdq-9qvz | spomky-labs/otphp         | medium   | 2.4.6-p15                      | Same as PKSA-kbc7-dq62-pt7d.                                                                                                                                                                                                                         | 2026-11-24 |
-| PKSA-v91r-5yvq-6fb3 | web-token/jwt-framework   | high     | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Denial of service. Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.10 and later have the fix, but not 4.3.0. The shop listens on 127.0.0.1 unless you open it.                                                                             | 2026-12-10 |
+| PKSA-v91r-5yvq-6fb3 | web-token/jwt-framework   | high     | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Denial of service. Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.10 and later have the fix, but not 4.3.0. The shop listens on 127.0.0.1.                                                                                                | 2026-12-10 |
 | PKSA-nw7t-jkd4-nbqj | web-token/jwt-framework   | high     | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Denial of service without the GMP extension, and the image has GMP. Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.9 and later have the fix.                                                                                              | 2026-12-10 |
 | PKSA-yzqp-9p72-qzk2 | laminas/laminas-diactoros | medium   | 2.4.6-p15                      | Only `magento/magento2-functional-testing-framework` in the `require-dev` of Magento needs this package, and the shop does not load it. The versions of that framework that fit Magento 2.4.6 require `^2.8`, and only 3.9.1 and later have the fix. | 2026-12-18 |
 | PKSA-f9j7-4qg7-xnh7 | predis/predis             | critical | 2.4.9                          | Magento 2.4.9 requires `^2.0`. No 2.x release has the fix. Both advisories need a Redis connection, and the image and the test stack use no Redis.                                                                                                   | 2026-12-10 |
@@ -182,7 +179,7 @@ An advisory that is published after the build does not stop the start of a shop.
 | `SDK_VERSION`                                                 | (empty)                                           | Same, for the SDK. Empty: the version that the plugin requires                                                                        |
 | `PLUGIN_PATH` / `SDK_PATH`                                    | (empty)                                           | Path of a mounted checkout. Empty: the checkout in `plugins/<name>`, if one is mounted                                                |
 | `MAGENTO_MODE`                                                | `production`                                      | `production` or `developer`                                                                                                           |
-| `ADMIN_USER` / `ADMIN_PASSWORD`                               | `admin` / `admin123`                              | Admin login that the install creates. The log hides a password that is not the default. See the warning about a tunnel above          |
+| `ADMIN_USER` / `ADMIN_PASSWORD`                               | `admin` / `admin123`                              | Admin login that the install creates. The log hides a password that is not the default                                                |
 | `EXTRA_PACKAGES`                                              | (empty)                                           | More Composer packages for the install, separated by spaces, for example `vendor/package:^1.0`                                        |
 | `FIRST_INSTALL_COMMAND`                                       | (empty)                                           | A shell command that runs once in the Magento root, after `setup:install`, for example a seed command. When it fails, the start stops |
 | `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `db` / `3306` / `magento` / `magento` / `magento` | Database connection                                                                                                                   |
@@ -196,7 +193,8 @@ An advisory that is published after the build does not stop the start of a shop.
 - The start deploys the static content for the locales of `scripts/build/locales.sh`. A store view with another locale gets no static files in production mode.
 - When the plugin requires one exact SDK version, `SDK_VERSION=dev-main` gets an alias to that version (`dev-main as <version>`). With a plugin branch (`PLUGIN_VERSION`), the start does not know the requirement before the install: write the alias yourself. A value that already has `as` stays as it is.
 - A container does not pull a branch again when it restarts. To get the new commits, remove `/var/www/html/.plugin-install-applied` and restart the php container.
-- `ADMIN_USER` counts only on the first install. On a URL that is not local, the start sets `ADMIN_PASSWORD` on that user at each start, and an `ADMIN_USER` that is not the user of the install stops the start. To use another user name, remove the volumes with `docker compose down -v`.
+- `ADMIN_USER` counts only on the first install. To use another user name, remove the volumes with `docker compose down -v`.
+- A `FULL_URL` is local when its host is `localhost`, a loopback address, a private IPv4 address or `*.dev.myparcel.nl`. On a URL that is not local, for example a tunnel, the start stops when `ADMIN_PASSWORD` is the default `admin123`. With another password, the start sets `ADMIN_PASSWORD` on the admin user at each start. An `ADMIN_USER` that is not the user of the install then stops the start.
 - A branch can have a higher `setup_version` than the release. To go back to the release after such a branch, remove the volumes with `docker compose down -v`.
 - The start installs each folder in `/var/www/html/plugins/extra` that has a `composer.json` as a Composer path package, together with the plugin. Use it for a module that is not on Packagist, for example a seed module. The image does not know these packages: add one, remove one or change `EXTRA_PACKAGES`, and the next start installs the plugin again.
 - The start uses a checkout at `/var/www/html/plugins/magento` or `/var/www/html/plugins/sdk` when the matching `*_PATH` is empty. It looks for `composer.json`, so an empty folder is not a checkout. A set `*_PATH` wins. A set `PLUGIN_VERSION` or `SDK_VERSION` also wins: the start then does not use that checkout and logs this. `PLUGIN_VERSION` together with `PLUGIN_PATH` stops the start (the same for the SDK).
