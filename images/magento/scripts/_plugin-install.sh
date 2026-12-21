@@ -121,6 +121,10 @@ require_packages() {
   log "> composer require ${COMPOSER_PACKAGES[*]}, with these advisories ignored"
   as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" || status=$?
   restore_policy "$policy" composer.json
+  blocked="$(blocked_advisories "$output")"
+  if [ "$status" != 0 ] && [ -n "$blocked" ]; then
+    log "After the retry, the security advisories $blocked block a package. The output above names the package"
+  fi
   return "$status"
 }
 
