@@ -131,6 +131,8 @@ IMAGE=ghcr.io/myparcelnl/magento:2.4.8-php8.3 MARIADB_VERSION=11.8 OPENSEARCH_VE
   docker compose -f images/magento/tests/compose.yml up -d
 ```
 
+That stack also installs the extras of the smoke test: `psr/link`, the stub package in `tests/fixtures/extra-package`, and a `touch` command as `FIRST_INSTALL_COMMAND`. To leave them out, set `EXTRA_PACKAGES=`, `FIRST_INSTALL_COMMAND=` and `EXTRA_PACKAGE_SOURCE` to an empty folder.
+
 Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first start need it.
 
 The stack is for tests only. It listens on 127.0.0.1, and the shop has the admin login `admin` / `admin123` without two-factor authentication.
