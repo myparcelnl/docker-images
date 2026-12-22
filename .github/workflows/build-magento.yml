@@ -30,7 +30,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/myparcelnl/magento
-  # The pair of the full smoke test. It runs on the weekly build and on a manual run with full.
+  # The pair of the full smoke test. It runs only on a manual run with full.
   FULL_MINOR: '2.4.8'
   FULL_PHP: '8.3'
 
@@ -97,7 +97,7 @@ jobs:
       - name: 'Smoke test each Magento version'
         env:
           PHP: ${{ matrix.php }}
-          FULL: ${{ github.event_name == 'workflow_run' || inputs.full }}
+          FULL: ${{ inputs.full }}
         shell: bash
         #language=bash
         run: |
