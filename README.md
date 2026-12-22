@@ -82,6 +82,8 @@ All versions returned by [the WordPress API](https://api.wordpress.org/core/vers
 - 8.2
 - 8.3
 - 8.4
+- 8.5
+- 8.6
 
 ## Contributing
 
