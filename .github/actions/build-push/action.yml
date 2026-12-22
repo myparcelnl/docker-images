@@ -51,26 +51,6 @@ inputs:
     required: false
     default: 'true'
 
-  tags:
-    description: 'Full image references to push, one per line. Empty: the tags of docker/metadata-action'
-    required: false
-    default: ''
-
-  cache-from:
-    description: 'Cache source for build-push-action. Empty: the GitHub Actions cache of this suffix'
-    required: false
-    default: ''
-
-  cache-to:
-    description: 'Cache export for build-push-action. Empty: write-cache and cache-mode decide'
-    required: false
-    default: ''
-
-outputs:
-  digest:
-    description: 'Digest of the pushed image'
-    value: ${{ steps.build-push.outputs.digest }}
-
 runs:
   using: composite
   steps:
@@ -91,16 +71,15 @@ runs:
 
     - uses: docker/build-push-action@v7
       name: build-push
-      id: build-push
       with:
         context: ${{ inputs.context }}
         build-args: ${{ inputs.build-args }}
-        tags: ${{ inputs.tags || steps.meta.outputs.tags }}
+        tags: ${{ steps.meta.outputs.tags }}
         push: true
         no-cache: ${{ inputs.no-cache == 'true' }}
         platforms: 'linux/amd64,linux/arm64'
-        cache-from: ${{ inputs.cache-from || format('type=gha,scope=build-{0}', inputs.suffix) }}
-        cache-to: ${{ inputs.cache-to || (inputs.write-cache == 'true' && format('type=gha,scope=build-{0},mode={1}', inputs.suffix, inputs.cache-mode) || '') }}
+        cache-from: type=gha,scope=build-${{ inputs.suffix }}
+        cache-to: ${{ inputs.write-cache == 'true' && format('type=gha,scope=build-{0},mode={1}', inputs.suffix, inputs.cache-mode) || '' }}
 
     - name: 'Report'
       shell: bash

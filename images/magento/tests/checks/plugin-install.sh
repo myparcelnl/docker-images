@@ -125,7 +125,7 @@ plugin_install_checks() {
   STACK_FILES=(-f "$(checkout_compose_file magento)")
   # Also a first install without extras: an empty plugins/extra/smoke and empty settings
   mkdir -p "$SMOKE_TMP/no-extra"
-  COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_VERSION="dev-main#$commit" EXTRA_PACKAGES= FIRST_INSTALL_COMMAND= EXTRA_PACKAGE_SOURCE="$SMOKE_TMP/no-extra")
+  COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_VERSION="dev-main#$commit" FIRST_INSTALL_COMMAND= EXTRA_PACKAGE_SOURCE="$SMOKE_TMP/no-extra")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
   stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
@@ -137,7 +137,7 @@ plugin_install_checks() {
   fi
   expect "the first start of a branch deploys the static content" styles_ok "$url/"
   expect "a first install without extras installs no extra package and runs no command" in_php \
-    '! jq -e ".require[\"psr/link\"]" composer.json && test ! -e vendor/myparcelnl/smoke-extra-package && test ! -e var/first-install-command-ran'
+    'test ! -e vendor/myparcelnl/smoke-extra-package && test ! -e var/first-install-command-ran'
   expect "PLUGIN_VERSION wins over a mounted checkout" \
     log_has_since "$since" 'The checkout in /var/www/html/plugins/magento is not used, because PLUGIN_VERSION is set'
   echo "  Branch first start took $((SECONDS - start)) s (release: $FIRST_START_TIME s)"
@@ -153,20 +153,9 @@ plugin_install_checks() {
   else
     fail "back to the release ($release)"
   fi
+  expect "back to the release deploys the static content again" \
+    log_has_since "$since" '> bin/magento setup:static-content:deploy'
   echo "  Back to the release took $((SECONDS - start)) s"
-
-  # Only the extras change: the plugin install must run again
-  COMPOSE_ENV=("${BASE_ENV[@]}" EXTRA_PACKAGES=)
-  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  start=$SECONDS
-  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && log_has_since "$since" 'Resetting the Magento code' \
-    && in_php '! jq -e ".require[\"psr/link\"]" composer.json >/dev/null' && http_ok "$url/"; then
-    pass "a change of EXTRA_PACKAGES alone installs again"
-  else
-    fail "a change of EXTRA_PACKAGES alone installs again"
-  fi
-  echo "  Start after an EXTRA_PACKAGES change took $((SECONDS - start)) s"
 
   STACK_FILES=(-f "$(checkout_compose_file custom)")
   COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_PATH=/var/www/html/plugins/custom)
@@ -203,14 +192,14 @@ plugin_install_checks() {
   echo "  Local checkout compile and start took $((SECONDS - start)) s"
 
   files="$(checkout_file_count)"
-  stack exec -T php bash -c 'echo smoke-old-image > .build-stamp'
+  stack exec -T php bash -c 'echo smoke-old-version > .magento-version'
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stack restart php >/dev/null
-  if wait_ready "$since" && log_has_since "$since" 'Copying the Magento code of build' \
+  if wait_ready "$since" && log_has_since "$since" 'Installing the code of Magento' \
     && [ "$files" -gt 0 ] && [ "$(checkout_file_count)" = "$files" ]; then
-    pass "image update keeps the files of the local checkout ($files)"
+    pass "a version change keeps the files of the local checkout ($files)"
   else
-    fail "image update keeps the files of the local checkout ($files before, $(checkout_file_count) after)"
+    fail "a version change keeps the files of the local checkout ($files before, $(checkout_file_count) after)"
   fi
 
   # shellcheck disable=SC2086 # version, commit and requirement, separated by white space

@@ -73,42 +73,25 @@ config_is() {
   [ "$(config_value "$1")" = "$2" ]
 }
 
-db_value() {
-  stack exec -T db mariadb -umagento -pmagento magento -N -e "$1"
-}
-
-db_is() {
-  [ "$(db_value "$1")" = "$2" ]
-}
-
-db_at_least() {
-  [ "$(db_value "$1")" -ge "$2" ]
-}
-
-# Checks the effective config value of a store view: store scope, else website scope, else default scope.
-# bin/magento config:show --scope=stores shows only a value set on the store scope itself.
-store_config_is() {
-  [ "$(db_value "SELECT COALESCE(
-      (SELECT c.value FROM core_config_data c WHERE c.scope = 'stores' AND c.scope_id = s.store_id AND c.path = '$2'),
-      (SELECT c.value FROM core_config_data c WHERE c.scope = 'websites' AND c.scope_id = s.website_id AND c.path = '$2'),
-      (SELECT c.value FROM core_config_data c WHERE c.scope = 'default' AND c.scope_id = 0 AND c.path = '$2'))
-    FROM store s WHERE s.code = '$1'")" = "$3" ]
-}
-
-# Takes store:locale pairs.
-store_locales_are() {
-  local pair
-  for pair in "$@"; do
-    store_config_is "${pair%%:*}" general/locale/code "${pair#*:}" || return 1
-  done
-}
-
 no_install_since() {
   ! grep -q 'setup:install' <<<"$(php_logs_since "$1")"
 }
 
 log_has_since() {
   grep -q "$2" <<<"$(php_logs_since "$1")"
+}
+
+no_log_since() {
+  ! log_has_since "$@"
+}
+
+# Waits until the log of the container has the text. Returns 1 after the timeout in seconds.
+wait_log() {
+  local id="$1" text="$2" timeout="$3" start=$SECONDS
+  until grep -qF "$text" <<<"$(docker logs "$id" 2>&1)"; do
+    [ $((SECONDS - start)) -lt "$timeout" ] || return 1
+    sleep 2
+  done
 }
 
 # Waits until a container stopped, at most the given seconds (180). Prints "<status> <exit code>".

@@ -32,7 +32,7 @@ Every image uses the same base, so switching PHP versions only means switching t
 
 The images are rebuilt every week. PHP versions that are end of life (7.4, 8.0, 8.1) only get the security fixes that packages.sury.org backports.
 
-The `wordpress` and `magento` images in this repo follow every successful `php-xd` build through a `workflow_run` trigger in their workflow; a new image that builds on `php-xd` needs the same trigger. Every Monday `cleanup-ghcr.yml` deletes the untagged versions and the tags no workflow builds anymore from the `php-xd` and `wordpress` packages. For `magento` it deletes the `ci-<run id>-*` tags, branch tags, old build caches and untagged versions; the tag of a Magento version that left `versions.json` stays. Images built outside this repo (for example in `docker-shopware` and `pdk`) only pick up a new `php-xd` when you build them with `docker compose build --pull`.
+The `wordpress` and `magento` images in this repo follow every successful `php-xd` build through a `workflow_run` trigger in their workflow; a new image that builds on `php-xd` needs the same trigger. Every Monday `cleanup-ghcr.yml` deletes the untagged versions and the tags no workflow builds anymore from the `php-xd` and `wordpress` packages. For `magento` it deletes the untagged versions, and each tag other than `php<php>` two weeks after its last push. Images built outside this repo (for example in `docker-shopware` and `pdk`) only pick up a new `php-xd` when you build them with `docker compose build --pull`.
 
 Before October 2026 the images were Alpine based. The `<version>-alpine<alpine version>`, `<version>-fpm-alpine` and `<version>-cli-alpine` tags are not rebuilt anymore and do not get security fixes. A Dockerfile that builds on `php-xd` and uses `apk`, `docker-php-ext-install` or `pecl` needs the `apt-get` commands below instead.
 
@@ -91,47 +91,44 @@ All versions returned by [the WordPress API](https://api.wordpress.org/core/vers
 
 [View on GitHub Container Registry 📦](https://ghcr.io/myparcelnl/magento)
 
-The php container of a Magento Open Source shop. The image has php-fpm on port 9000, Composer, Magento and a language pack for each locale of `scripts/build/locales.sh`. It does not have the MyParcel plugin and is not compiled: the first start installs the plugin, and in production mode it compiles and deploys the static content. The image has no web server, database or search engine.
+The php container of a Magento Open Source shop: php-fpm on port 9000, Composer and the start scripts. The image has no Magento: the first start installs Magento of `MAGENTO_VERSION` with Composer, with a language pack for each locale of `scripts/build/locales.sh`. Then it installs the MyParcel plugin, and in production mode it compiles and deploys the static content. The image has no web server, database or search engine.
+
+The install of Magento adds about 45 s to the first start, and downloads about 340 MB from the Composer mirror `mirror.mage-os.org` (measured with Magento 2.4.8-p5 and PHP 8.3). A Composer cache volume on `/tmp/.cache/composer` keeps the downloads for the next shop.
 
 ### Tags
 
-- `ghcr.io/myparcelnl/magento:<magento>-php<php>`, for example `2.4.8-p5-php8.3`.
-- `ghcr.io/myparcelnl/magento:<minor>-php<php>`, for example `2.4.8-php8.3`. This tag moves to the new patch release when `versions.json` gets it.
-- A run on a branch pushes only `<branch>-<magento>-php<php>`, for example `feat-magento-image-2.4.8-p5-php8.3`. It does not change the two tags above.
+- `ghcr.io/myparcelnl/magento:php<php>`, for example `php8.3`. One image for each PHP version of `versions.json`.
+- A run on a branch pushes only `<branch>-php<php>`, for example `feat-magento-image-php8.3`.
 
-`build-magento.yml` builds the images after each successful `php-xd` build (every Monday), at 18:00 UTC on a day with a change in `images/magento` on `main` (`schedule.yml` and `schedule-trigger.yml`), and when you start it manually. One job per pair builds `linux/amd64` and `linux/arm64` on `ubuntu-24.04`, with QEMU for arm64, and pushes one multi-platform image.
+`build-magento.yml` builds the images after each successful `php-xd` build (every Monday), at 18:00 UTC on a day with a change in `images/magento` on `main` (`schedule.yml` and `schedule-trigger.yml`), and when you start it manually. One job per PHP version builds the amd64 image, tests it, and then pushes one multi-platform image for `linux/amd64` and `linux/arm64` (QEMU). The tag moves only when the tests pass.
 
-After the build, CI checks the amd64 image of each pair with `tests/smoke.sh check` and starts it with `tests/smoke.sh run`. Only the 2.4.8 pair with PHP 8.3 (`FULL_MINOR` and `FULL_PHP` in `build-magento.yml`) gets the full smoke test. The other pairs get `run --quick`: the install of Magento and the plugin release, store pages, admin, production mode, disabled modules and one restart. The quick mode skips the entrypoint edge cases (recreate, image update, new `FULL_URL`, admin password, unfinished install, developer mode, search timeout) and the plugin install checks.
+The tests are `tests/smoke.sh check` and `tests/smoke.sh run --quick` for each Magento version of that PHP version: the install of Magento and the plugin release, store pages, admin, production mode, disabled modules and one restart. The weekly build and a manual run with the input `full` also run the full smoke test for Magento 2.4.8 with PHP 8.3 (`FULL_MINOR` and `FULL_PHP` in `build-magento.yml`). It adds the edge cases of the start (recreate, version change, new `FULL_URL`, admin password, unfinished install, developer mode, interrupted code install, unreachable mirror) and the plugin install checks.
 
-On `main`, the build pushes only a `ci-<run id>-<magento>-php<php>` tag. The two version tags above move to the new image only when the smoke test of that pair passes. When a smoke test fails, the tags stay on the previous image. The weekly GHCR clean-up removes the `ci-<run id>-*` tags and untagged images after one day, and branch tags after two weeks.
-
-A manual run can build fewer pairs. Set the input `magento` (a version such as `2.4.8-p5`, or a minor such as `2.4.8`) and/or `php` (such as `8.3`), for example `gh workflow run build-magento.yml --ref <branch> -f magento=2.4.6 -f php=8.2`. Empty inputs build all pairs. The smoke mode of a pair does not change.
-
-The `buildcache-<magento>-php<php>` tags are the build cache of CI, in GHCR because the GitHub Actions cache of this repo is full at 10 GB without Magento. Do not use them as images. Only a run on `main` writes them; a run on a branch reads them. The GHCR clean-up removes a cache tag after three weeks without a write, for example when its pair left `versions.json`.
+A manual run can build one PHP version: `gh workflow run build-magento.yml --ref <branch> -f php=8.3 -f full=true`. An empty `php` builds all.
 
 ### Test the image
 
-To build an image on your machine, set `MAGENTO_VERSION` and `MAGENTO_PHP_VERSION` in `.env` and run `docker compose build magento`. The Dockerfile reads the accepted advisories of that version from `versions.json`. To build and test it:
+To build an image on your machine, set `MAGENTO_PHP_VERSION` in `.env` and run `docker compose build magento`. To build and test it:
 
 ```bash
-images/magento/tests/smoke.sh build 2.4.8-p5 8.3
+images/magento/tests/smoke.sh build 8.3
 images/magento/tests/smoke.sh run 2.4.8-p5 8.3
 # Only the checks that depend on the Magento or PHP version
 images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
 # The image checks of build, for an image that you pulled
-images/magento/tests/smoke.sh check 2.4.8-p5 8.3
+images/magento/tests/smoke.sh check 8.3
 ```
 
 `smoke.sh` loads the helpers and the commands `build`, `check` and `run` from `tests/lib/`, and the scenarios per task from `tests/checks/`; `run --quick` uses no file from that folder. Put a new check in the file of its task.
 
-The smoke test runs the image in `images/magento/tests/compose.yml`, with nginx, MariaDB and OpenSearch. To look into a failed check, start that stack yourself: give the image tag and the versions from the table below, and open http://localhost:8808:
+The smoke test runs the image in `images/magento/tests/compose.yml`, with nginx, MariaDB and OpenSearch. To look into a failed check, start that stack yourself: give the image tag, the Magento version and the versions from the table below, and open http://localhost:8808:
 
 ```shell
-IMAGE=ghcr.io/myparcelnl/magento:2.4.8-php8.3 MARIADB_VERSION=11.8 OPENSEARCH_VERSION=3.10.0 \
+IMAGE=ghcr.io/myparcelnl/magento:php8.3 MAGENTO_VERSION=2.4.8-p5 MARIADB_VERSION=11.8 OPENSEARCH_VERSION=3.10.0 \
   docker compose -f images/magento/tests/compose.yml up -d
 ```
 
-That stack also installs the extras of the smoke test: `psr/link`, the stub package in `tests/fixtures/extra-package`, and a `touch` command as `FIRST_INSTALL_COMMAND`. To leave them out, set `EXTRA_PACKAGES=`, `FIRST_INSTALL_COMMAND=` and `EXTRA_PACKAGE_SOURCE` to an empty folder.
+That stack also installs the extras of the smoke test: the stub package in `tests/fixtures/extra-package`, and a `touch` command as `FIRST_INSTALL_COMMAND`. To leave them out, set `FIRST_INSTALL_COMMAND=` and `EXTRA_PACKAGE_SOURCE` to an empty folder.
 
 Give Docker 4 GB of memory or more. MariaDB, OpenSearch and the first start need it.
 
@@ -139,7 +136,7 @@ The stack is for tests only. It listens on 127.0.0.1, and the shop has the admin
 
 ### Versions
 
-`images/magento/versions.json` holds the matrix. CI reads it. MariaDB and OpenSearch are the versions that the shop uses with that Magento version.
+`images/magento/versions.json` holds the Magento versions, the PHP versions of each, and their accepted advisories. CI reads it, and the start accepts only a `MAGENTO_VERSION` that it has for the PHP version of the image. MariaDB and OpenSearch are the versions that the shop uses with that Magento version.
 
 | Magento   | PHP      | MariaDB | OpenSearch |
 | --------- | -------- | ------- | ---------- |
@@ -151,11 +148,9 @@ The stack is for tests only. It listens on 127.0.0.1, and the shop has the admin
 > [!WARNING]
 > Adobe does not support Magento 2.4.6 since 2026-08-11. The image keeps 2.4.6 only because merchants still run it.
 
-`"allow_failure": true` on a version in `versions.json` lets the builds and smoke tests of that version fail without failing the run. Its tags then stay on the previous image.
-
 ### Accepted security advisories
 
-Composer does not install a package that has a known security advisory. For each Magento version, `accepted_advisories` in `versions.json` lists the advisory IDs that Composer accepts. A new advisory still stops the build, and the tags stay on the previous image until someone adds the advisory to `versions.json`. The Composer audit and `block-insecure` stay on.
+Composer does not install a package that has a known security advisory. For each Magento version, `accepted_advisories` in `versions.json` lists the advisory IDs that Composer accepts. The install of Magento writes them in the `composer.json` of the shop. A new advisory does not stop the start: the start logs it as a warning and installs Magento without blocking. In CI, that warning makes the smoke test fail, and the tag stays on the previous image until someone adds the advisory to `versions.json`. The Composer audit and `block-insecure` stay on.
 
 | ID                  | Package                   | Severity | Magento                        | Reason                                                                                                                                                                                                                                               | Accepted   |
 | ------------------- | ------------------------- | -------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -169,38 +164,40 @@ Composer does not install a package that has a known security advisory. For each
 | PKSA-f9j7-4qg7-xnh7 | predis/predis             | critical | 2.4.9                          | Magento 2.4.9 requires `^2.0`. No 2.x release has the fix. Both advisories need a Redis connection, and the image and the test stack use no Redis.                                                                                                   | 2026-12-10 |
 | PKSA-b567-hr8h-6y87 | predis/predis             | medium   | 2.4.9                          | Same as PKSA-f9j7-4qg7-xnh7.                                                                                                                                                                                                                         | 2026-12-10 |
 
-An advisory that is published after the build does not stop the start of a shop. When an advisory blocks a package during the plugin install, the start logs it as a warning and runs `composer require` one more time with that advisory ignored. This applies to the packages of the image and to the packages of the plugin. After the install, the start puts back the Composer config of the image, so a later `composer update` blocks the advisory again.
+An advisory does not stop the plugin install at the start of a shop. When an advisory blocks a package during the plugin install, the start logs it as a warning and runs `composer require` one more time with that advisory ignored. This applies to the packages of Magento and to the packages of the plugin. After the install, the start puts back the Composer config of the Magento install, so a later `composer update` blocks the advisory again.
 
 ### Environment variables
 
-| Variable                                                      | Default                                           | Meaning                                                                                                                               |
-| ------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `BASE_URL`                                                    | `localhost`                                       | Host name, without scheme                                                                                                             |
-| `FULL_URL`                                                    | `https://${BASE_URL}`                             | Base URL that Magento uses                                                                                                            |
-| `PLUGIN_VERSION`                                              | (empty)                                           | Composer constraint, for example `dev-INT-1234`. Empty: the newest release on Packagist                                               |
-| `SDK_VERSION`                                                 | (empty)                                           | Same, for the SDK. Empty: the version that the plugin requires                                                                        |
-| `PLUGIN_PATH` / `SDK_PATH`                                    | (empty)                                           | Path of a mounted checkout. Empty: the checkout in `plugins/<name>`, if one is mounted                                                |
-| `MAGENTO_MODE`                                                | `production`                                      | `production` or `developer`                                                                                                           |
-| `ADMIN_USER` / `ADMIN_PASSWORD`                               | `admin` / `admin123`                              | Admin login that the install creates. The log hides a password that is not the default                                                |
-| `EXTRA_PACKAGES`                                              | (empty)                                           | More Composer packages for the install, separated by spaces, for example `vendor/package:^1.0`                                        |
-| `FIRST_INSTALL_COMMAND`                                       | (empty)                                           | A shell command that runs once in the Magento root, after `setup:install`, for example a seed command. When it fails, the start stops |
-| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `db` / `3306` / `magento` / `magento` / `magento` | Database connection                                                                                                                   |
-| `OPENSEARCH_HOST` / `OPENSEARCH_PORT`                         | `opensearch` / `9200`                             | Search engine, over http                                                                                                              |
-| `SMTP_HOST`                                                   | (empty)                                           | Mail goes to `$SMTP_HOST:1025` when you set it. Otherwise Magento discards the mail                                                   |
+| Variable                                                      | Default                                           | Meaning                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAGENTO_VERSION`                                             | (none)                                            | Magento version from `versions.json` for the PHP version of the image, for example `2.4.8-p5`, or a minor version such as `2.4.8` for the patch in `versions.json` of the image. The start stops without it, and on a version that `versions.json` does not have, unless that version is already installed |
+| `BASE_URL`                                                    | `localhost`                                       | Host name, without scheme                                                                                                                                                                                                                                                                                  |
+| `FULL_URL`                                                    | `https://${BASE_URL}`                             | Base URL that Magento uses                                                                                                                                                                                                                                                                                 |
+| `PLUGIN_VERSION`                                              | (empty)                                           | Composer constraint, for example `dev-INT-1234`. Empty: the newest release on Packagist                                                                                                                                                                                                                    |
+| `SDK_VERSION`                                                 | (empty)                                           | Same, for the SDK. Empty: the version that the plugin requires                                                                                                                                                                                                                                             |
+| `PLUGIN_PATH` / `SDK_PATH`                                    | (empty)                                           | Path of a mounted checkout. Empty: the checkout in `plugins/<name>`, if one is mounted                                                                                                                                                                                                                     |
+| `MAGENTO_MODE`                                                | `production`                                      | `production` or `developer`                                                                                                                                                                                                                                                                                |
+| `ADMIN_USER` / `ADMIN_PASSWORD`                               | `admin` / `admin123`                              | Admin login that the install creates. The log hides a password that is not the default                                                                                                                                                                                                                     |
+| `FIRST_INSTALL_COMMAND`                                       | (empty)                                           | A shell command that runs once in the Magento root, after `setup:install`, for example a seed command. When it fails, the start stops                                                                                                                                                                      |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | `db` / `3306` / `magento` / `magento` / `magento` | Database connection                                                                                                                                                                                                                                                                                        |
+| `OPENSEARCH_HOST` / `OPENSEARCH_PORT`                         | `opensearch` / `9200`                             | Search engine, over http                                                                                                                                                                                                                                                                                   |
+| `SMTP_HOST`                                                   | (empty)                                           | Mail goes to `$SMTP_HOST:1025` when you set it. Otherwise Magento discards the mail                                                                                                                                                                                                                        |
 
 ### Notes
 
 - The image disables two-factor authentication (`Magento_TwoFactorAuth`, `Magento_AdminAdobeImsTwoFactorAuth`) and all PayPal Braintree modules (`PayPal_Braintree*`). The Braintree admin script needs Prototype.js, which the Magento admin does not load. It stops the JavaScript on every configuration page, also the MyParcel settings.
-- The start installs the plugin on the first start and after each image update. Without `PLUGIN_VERSION`, it installs the newest release on Packagist at that moment. A restart keeps the installed version.
+- The first start installs Magento with the dependency versions of that day. A restart keeps them, also after a new image. To get the fixes of a newer build of the same Magento version, remove the volumes with `docker compose down -v`, or run `composer update` in the php container.
+- When `MAGENTO_VERSION` changes, the start installs the new code and keeps the database, `app/etc/env.php`, `pub/media`, `var/` and `plugins/`. `setup:upgrade` updates the database. A lower version fails in `setup:upgrade`: remove the volumes with `docker compose down -v`.
+- The start installs the plugin on the first start and after each change of `MAGENTO_VERSION`. Without `PLUGIN_VERSION`, it installs the newest release on Packagist at that moment. A restart keeps the installed version.
 - The start deploys the static content for the locales of `scripts/build/locales.sh`. A store view with another locale gets no static files in production mode.
 - When the plugin requires one exact SDK version, `SDK_VERSION=dev-main` gets an alias to that version (`dev-main as <version>`). With a plugin branch (`PLUGIN_VERSION`), the start does not know the requirement before the install: write the alias yourself. A value that already has `as` stays as it is.
 - A container does not pull a branch again when it restarts. To get the new commits, remove `/var/www/html/.plugin-install-applied` and restart the php container.
 - `ADMIN_USER` counts only on the first install. To use another user name, remove the volumes with `docker compose down -v`.
 - A `FULL_URL` is local when its host is `localhost`, a loopback address, a private IPv4 address or `*.dev.myparcel.nl`. On a URL that is not local, for example a tunnel, the start stops when `ADMIN_PASSWORD` is the default `admin123`. With another password, the start sets `ADMIN_PASSWORD` on the admin user at each start. An `ADMIN_USER` that is not the user of the install then stops the start.
 - A branch can have a higher `setup_version` than the release. To go back to the release after such a branch, remove the volumes with `docker compose down -v`.
-- The start installs each folder in `/var/www/html/plugins/extra` that has a `composer.json` as a Composer path package, together with the plugin. Use it for a module that is not on Packagist, for example a seed module. The image does not know these packages: add one, remove one or change `EXTRA_PACKAGES`, and the next start installs the plugin again.
+- The start installs each folder in `/var/www/html/plugins/extra` that has a `composer.json` as a Composer path package, together with the plugin. Use it for a module that is not on Packagist, for example a seed module. The image does not know these packages: add one or remove one, and the next start installs the plugin again.
 - The start uses a checkout at `/var/www/html/plugins/magento` or `/var/www/html/plugins/sdk` when the matching `*_PATH` is empty. It looks for `composer.json`, so an empty folder is not a checkout. A set `*_PATH` wins. A set `PLUGIN_VERSION` or `SDK_VERSION` also wins: the start then does not use that checkout and logs this. `PLUGIN_VERSION` together with `PLUGIN_PATH` stops the start (the same for the SDK).
-- Mount a local checkout at `/var/www/html/plugins/<name>`, inside the Magento root. Magento deploys static files relative to its root, so a module outside the root fails. The copy of the image code does not touch `plugins/`.
+- Mount a local checkout at `/var/www/html/plugins/<name>`, inside the Magento root. Magento deploys static files relative to its root, so a module outside the root fails. The install of the Magento code does not touch `plugins/`.
 - `setup:di:compile` loads all PHP files in a local checkout, also its own `vendor/`. Mount a tmpfs over the `vendor/` of the checkout in the php container, for example `tmpfs: [/var/www/html/plugins/magento/vendor]`. If you do not, the start in production mode stops with an error for the plugin and the packages in `plugins/extra`. The SDK is not a Magento module and does not need it.
 
 ## Contributing

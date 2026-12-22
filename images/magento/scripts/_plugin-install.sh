@@ -1,5 +1,5 @@
 # Installs the plugin and the SDK from a release, a branch (Composer vcs repository) or a local checkout (Composer path
-# repository), plus EXTRA_PACKAGES and the packages in plugins/extra. The marker in the volume holds the hash of the
+# repository), plus the packages in plugins/extra. The marker in the volume holds the hash of the
 # installed choice.
 PLUGIN_INSTALL_MARKER=/var/www/html/.plugin-install-applied
 PLUGIN_INSTALL_CHANGED=0
@@ -7,15 +7,8 @@ EXTRA_PATHS=()
 COMPOSER_PACKAGES=()
 
 plugin_install_hash() {
-  printf '%s\n' "$PLUGIN_VERSION" "$SDK_VERSION" "$PLUGIN_PATH" "$SDK_PATH" "$EXTRA_PACKAGES" "${EXTRA_PATHS[@]}" \
+  printf '%s\n' "$PLUGIN_VERSION" "$SDK_VERSION" "$PLUGIN_PATH" "$SDK_PATH" "${EXTRA_PATHS[@]}" \
     | sha256sum | cut -d' ' -f1
-}
-
-# composer.json and vendor/ hold the previous choice. The copy of the image has neither.
-reset_to_image_code() {
-  log "Resetting the Magento code to the code of the image"
-  rm -f .build-stamp
-  sync_code
 }
 
 # no-api: the GitHub API allows 60 requests per hour without a token, and these repositories have hundreds of tags.
@@ -95,12 +88,6 @@ restore_policy() {
   jq_in_place "$2" --argjson policy "$1" 'if $policy == null then del(.config.policy) else .config.policy = $policy end'
 }
 
-# Prints the advisory IDs in the output of a failed `composer require`, separated by spaces.
-# Reads the quoted list of Composer's message: a repository other than Packagist can use any ID format.
-blocked_advisories() {
-  grep -oE 'security advisories \([^)]*\)' "$1" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | paste -sd ' ' - || true
-}
-
 # Runs composer require for COMPOSER_PACKAGES and writes the output to $1. When security advisories block it, retries
 # once with them ignored, so that a new advisory does not stop a development shop.
 require_packages() {
@@ -166,7 +153,7 @@ enable_modules() {
 }
 
 install_plugin() {
-  local wanted applied="" sdk_required="" hint="" output path extra
+  local wanted applied="" sdk_required="" hint="" output path
 
   detect_checkout PLUGIN_PATH PLUGIN_VERSION magento
   detect_checkout SDK_PATH SDK_VERSION sdk
@@ -179,7 +166,7 @@ install_plugin() {
   [ -e "$PLUGIN_INSTALL_MARKER" ] && applied="$(cat "$PLUGIN_INSTALL_MARKER")"
   [ "$wanted" = "$applied" ] && return 0
 
-  [ -z "$applied" ] || reset_to_image_code
+  [ -z "$applied" ] || reset_to_installed_code
 
   # Not a hash: after a failed Composer run, the next start resets the code first
   echo pending > "$PLUGIN_INSTALL_MARKER"
@@ -202,8 +189,6 @@ install_plugin() {
   for path in "${EXTRA_PATHS[@]}"; do
     add_path_package "extra-$(basename "$path")" plugins/extra "$path"
   done
-  read -ra extra <<<"$EXTRA_PACKAGES"
-  COMPOSER_PACKAGES+=("${extra[@]}")
 
   log "> composer require ${COMPOSER_PACKAGES[*]}"
   output="$(mktemp)"

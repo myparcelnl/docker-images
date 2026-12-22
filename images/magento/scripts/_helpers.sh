@@ -66,3 +66,9 @@ set_config() {
     CONFIG_CHANGED=1
   fi
 }
+
+# Prints the advisory IDs in the output of a failed Composer command, separated by spaces.
+# Reads the quoted list of Composer's message: a repository other than Packagist can use any ID format.
+blocked_advisories() {
+  grep -oE 'security advisories \([^)]*\)' "$1" | grep -oE '"[^"]+"' | tr -d '"' | sort -u | paste -sd ' ' - || true
+}

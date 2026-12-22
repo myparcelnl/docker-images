@@ -69,39 +69,14 @@ jobs:
   magento:
     runs-on: ubuntu-22.04
     steps:
-      # The ci-<run id>-* tags stay after every run, also after a promote. A new build leaves untagged images.
-      # The untagged platform images of a tagged multi-platform image are its children: the action keeps them.
-      # buildcache-* tags are the registry cache of build-magento.yml. Each is one image manifest that refers to
-      # its layers, so it keeps them. A new cache leaves the old one untagged, and this step deletes it.
+      # A new build leaves untagged images. The untagged platform images of a tagged multi-platform image are its
+      # children: the action keeps them. Each tag other than php<php> is a branch tag or a tag that no build pushes.
       - uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           package: magento
           delete-untagged: true
-          delete-tags: '^ci-\d+-'
-          exclude-tags: '^buildcache-'
-          use-regex: true
-          older-than: 1 day
-          validate: true
-          dry-run: ${{ env.DRY_RUN }}
-
-      # Branch tags (<branch>-<magento>-php<php>). The lookahead skips the version tags (<magento>-php<php>,
-      # <minor>-php<php>) and the ci-<run id>-* tags; a branch name may start with a digit.
-      - uses: dataaxiom/ghcr-cleanup-action@v1
-        with:
-          package: magento
-          delete-tags: '^(?!\d+\.\d+\.\d+(-p\d+)?-php|\d+\.\d+-php|ci-\d+-).+-\d+\.\d+\.\d+(-p\d+)?-php\d+\.\d+$'
-          exclude-tags: '^buildcache-'
+          delete-tags: '^(?!php\d+\.\d+$).+'
           use-regex: true
           older-than: 2 weeks
-          validate: true
-          dry-run: ${{ env.DRY_RUN }}
-
-      # Caches of pairs that left versions.json. A run on main writes each active cache every week.
-      - uses: dataaxiom/ghcr-cleanup-action@v1
-        with:
-          package: magento
-          delete-tags: '^buildcache-'
-          use-regex: true
-          older-than: 3 weeks
           validate: true
           dry-run: ${{ env.DRY_RUN }}

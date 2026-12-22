@@ -24,6 +24,7 @@ services:
       opensearch:
         condition: service_healthy
     environment:
+      MAGENTO_VERSION: ${MAGENTO_VERSION:?Set MAGENTO_VERSION}
       BASE_URL: localhost:${WEB_PORT:-8808}
       FULL_URL: ${FULL_URL:-http://localhost:${WEB_PORT:-8808}}
       MAGENTO_MODE: ${MAGENTO_MODE:-production}
@@ -32,8 +33,7 @@ services:
       SDK_VERSION: ${SDK_VERSION:-}
       PLUGIN_PATH: ${PLUGIN_PATH:-}
       SDK_PATH: ${SDK_PATH:-}
-      # A `-` default, not `:-`: a check sets them empty to test a shop without extras
-      EXTRA_PACKAGES: ${EXTRA_PACKAGES-psr/link}
+      # A `-` default, not `:-`: a check sets it empty to test a shop without extras
       FIRST_INSTALL_COMMAND: ${FIRST_INSTALL_COMMAND-touch var/first-install-command-ran}
       DB_HOST: db
       DB_NAME: magento
@@ -57,6 +57,7 @@ services:
       start_interval: 5s
     volumes:
       - web-data:/var/www/html
+      - composer-cache:/tmp/.cache/composer
       - ${EXTRA_PACKAGE_SOURCE:-./fixtures/extra-package}:/var/www/html/plugins/extra/smoke:ro
     # Empty vendor/ in each checkout: setup:di:compile loads the checkout's own vendor/ and fails.
     tmpfs:
@@ -100,6 +101,8 @@ services:
       - search-data:/usr/share/opensearch/data
 
 volumes:
+  # Keeps the downloads of the Magento install between the starts of a smoke run
+  composer-cache:
   db-data:
   search-data:
   web-data:

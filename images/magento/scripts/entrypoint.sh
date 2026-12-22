@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Start sequence of the php container: wait for the services, copy the code, install the plugin, install or upgrade
-# Magento, set the base URLs and the deploy mode, compile in production mode, then run php-fpm in the foreground.
+# Start sequence of the php container: wait for the services, install the Magento code, install the plugin, install or
+# upgrade the database, set the base URLs and the deploy mode, compile in production mode, then run php-fpm in the foreground.
 set -euo pipefail
 
+: "${MAGENTO_VERSION:=}"
 : "${BASE_URL:=localhost}"
 : "${FULL_URL:=https://$BASE_URL}"
 : "${MAGENTO_MODE:=production}"
@@ -12,7 +13,6 @@ set -euo pipefail
 : "${SDK_VERSION:=}"
 : "${PLUGIN_PATH:=}"
 : "${SDK_PATH:=}"
-: "${EXTRA_PACKAGES:=}"
 : "${FIRST_INSTALL_COMMAND:=}"
 : "${DB_HOST:=db}"
 : "${DB_PORT:=3306}"
@@ -35,6 +35,8 @@ scripts=/usr/local/lib/magento-scripts
 . "$scripts/_helpers.sh"
 # shellcheck source=_services.sh
 . "$scripts/_services.sh"
+# shellcheck source=_code.sh
+. "$scripts/_code.sh"
 # shellcheck source=_magento.sh
 . "$scripts/_magento.sh"
 # shellcheck source=_plugin-install.sh
@@ -43,16 +45,20 @@ scripts=/usr/local/lib/magento-scripts
 if [ "$ADMIN_PASSWORD" = admin123 ] && ! is_local_url "$FULL_URL"; then
   fail "FULL_URL $FULL_URL is not a local address, and ADMIN_PASSWORD is the default admin123. A tunnel or a public address makes the admin reachable from the internet: set another ADMIN_PASSWORD"
 fi
+check_version_pair
 
 ready_marker=/tmp/magento-ready
 # The container file system survives a restart
 rm -f "$ready_marker"
 cd /var/www/html
 
+# A new volume or bind mount on the Composer cache belongs to root
+mkdir -p "$COMPOSER_CACHE_DIR" && chown www-data:www-data "$COMPOSER_CACHE_DIR"
+
 wait_for_mariadb
 wait_for_opensearch
-sync_code
-# On every start: sync_code skips an unchanged build, and the volume of an older image has no session folder
+install_code
+# On every start: install_code skips installed code, and the volume of an older image has no session folder
 install -d -o www-data -g www-data var/session
 install_plugin
 

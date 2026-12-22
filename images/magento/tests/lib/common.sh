@@ -4,9 +4,9 @@
 pass() { printf '  PASS  %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 
-# Runs a bash snippet in the image as www-data, in the Magento copy in /opt/magento, without the entrypoint.
+# Runs a bash snippet in the image as www-data, without the entrypoint.
 in_image() {
-  docker run --rm --entrypoint bash --user www-data --workdir /opt/magento "$1" -c "$2"
+  docker run --rm --entrypoint bash --user www-data --workdir /var/www/html "$1" -c "$2"
 }
 
 check() {
@@ -19,6 +19,12 @@ check() {
 require_pair() {
   [ "$(matrix_value "$1" ".php | index([\"$2\"]) != null")" = true ] \
     || { echo "Magento $1 with PHP $2 is not in versions.json" >&2; exit 1; }
+}
+
+# Stops when no entry of versions.json has this PHP version.
+require_php() {
+  jq -e --arg php "$1" 'any(.[]; .php | index($php))' "$VERSIONS_FILE" >/dev/null \
+    || { echo "PHP $1 is not in versions.json" >&2; exit 1; }
 }
 
 # Prints a field of the versions.json entry for a Magento version.

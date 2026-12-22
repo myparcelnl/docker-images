@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Smoke tests for the Magento image.
-#   smoke.sh build <magento> <php>   Build the image and check its contents.
-#   smoke.sh check <magento> <php>   Check the contents of a built image (the checks of build, without the build).
+#   smoke.sh build <php>             Build the image of a PHP version and check its contents.
+#   smoke.sh check <php>             Check the contents of a built image (the checks of build, without the build).
 #   smoke.sh run <magento> <php> [--quick]
-#                                    Start the built image in tests/compose.yml and check the start sequence.
+#                                    Start the image of the PHP version with MAGENTO_VERSION=<magento> in
+#                                    tests/compose.yml and check the start sequence.
 #                                    --quick: only the checks that depend on the Magento or PHP version (install of
 #                                    Magento and the plugin release, pages, admin, one restart). It skips the
 #                                    entrypoint edge cases and the plugin install checks.
@@ -39,5 +40,5 @@ case "${1:-}" in
   build) shift; cmd_build "$@" ;;
   check) shift; cmd_check "$@" ;;
   run) shift; cmd_run "$@" ;;
-  *) echo "Usage: smoke.sh build|check <magento> <php> | smoke.sh run <magento> <php> [--quick]" >&2; exit 2 ;;
+  *) echo "Usage: smoke.sh build|check <php> | smoke.sh run <magento> <php> [--quick]" >&2; exit 2 ;;
 esac
