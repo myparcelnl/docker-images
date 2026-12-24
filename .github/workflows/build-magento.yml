@@ -3,10 +3,6 @@ name: 'Build magento images'
 on:
   workflow_dispatch:
     inputs:
-      php:
-        description: 'PHP version, for example 8.3. Empty: all PHP versions of versions.json.'
-        required: false
-        default: ''
       full:
         description: 'Also run the full smoke test (Magento 2.4.8 with PHP 8.3).'
         type: boolean
@@ -25,8 +21,7 @@ permissions:
   packages: write
 
 concurrency:
-  # On a branch, manual runs for other PHP versions do not wait for each other
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.ref != 'refs/heads/main' && format('-{0}', inputs.php) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
 
 env:
   IMAGE: ghcr.io/myparcelnl/magento
@@ -46,15 +41,9 @@ jobs:
 
       - name: 'Read the PHP versions from versions.json'
         id: matrix
-        env:
-          ONLY_PHP: ${{ inputs.php }}
         shell: bash
         #language=bash
-        run: |
-          php=$(jq -c --arg only "$ONLY_PHP" '[.[].php[]] | unique | map(select($only == "" or . == $only))' \
-            images/magento/versions.json)
-          [ "$(jq length <<<"$php")" -gt 0 ] || { echo "::error::versions.json has no PHP $ONLY_PHP"; exit 1; }
-          echo "php=$php" >> "$GITHUB_OUTPUT"
+        run: echo "php=$(jq -c '[.[].php[]] | unique' images/magento/versions.json)" >> "$GITHUB_OUTPUT"
 
   # One job per PHP version: build amd64, test it with each Magento version of that PHP version, then push the
   # amd64 and arm64 image. The tag moves only when the tests pass.
