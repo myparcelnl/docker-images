@@ -18,7 +18,7 @@ After that, use Docker compose to build the images:
 docker compose build
 ```
 
-This builds all images, also `magento`, which takes many minutes and some GB. To build one image, give its service name, for example `docker compose build wordpress`.
+This builds all images. To build one image, give its service name, for example `docker compose build wordpress`.
 
 ## Contents
 
@@ -102,9 +102,18 @@ The install of Magento adds about 45 s to the first start, and downloads about 3
 
 `build-magento.yml` builds the images after each successful `php-xd` build (every Monday), at 18:00 UTC on a day with a change in `images/magento` on `main` (`schedule.yml` and `schedule-trigger.yml`), and when you start it manually. One job per PHP version builds the amd64 image, tests it, and then pushes one multi-platform image for `linux/amd64` and `linux/arm64` (QEMU). The tag moves only when the tests pass.
 
-The tests are `tests/smoke.sh check` and `tests/smoke.sh run --quick` for each Magento version of that PHP version: the install of Magento and the plugin release, store pages, admin, production mode, disabled modules and one restart. Only a manual run with the input `full` also runs the full smoke test for Magento 2.4.8 with PHP 8.3 (`FULL_MINOR` and `FULL_PHP` in `build-magento.yml`). It adds the edge cases of the start (recreate, version change, new `FULL_URL`, admin password, unfinished install, developer mode, interrupted code install, unreachable mirror) and the plugin install checks. It fails only the job of PHP 8.3: the jobs of the other PHP versions push their image without it.
+The tests are `tests/smoke.sh check` and `tests/smoke.sh run --quick` for each Magento version of that PHP version: the install of Magento and the plugin release, store pages, admin, production mode, disabled modules and one restart. Only a manual run with the input `full` also runs the full smoke test for Magento 2.4.8 with PHP 8.3 (`FULL_MINOR` and `FULL_PHP` in `build-magento.yml`). It adds the scenarios in `tests/checks/`: the edge cases of the start and the plugin install. It fails only the job of PHP 8.3: the jobs of the other PHP versions push their image without it.
 
-A manual run can build one PHP version: `gh workflow run build-magento.yml --ref <branch> -f php=8.3 -f full=true`. An empty `php` builds all.
+A manual run with the full smoke test: `gh workflow run build-magento.yml --ref <branch> -f full=true`.
+
+### Differences from the wordpress image
+
+The image follows the `wordpress` image: it builds on `php-xd`, and the start installs the application and the plugin. It differs where Magento needs it:
+
+- Tags per PHP version, not per version pair. The start installs the Magento version of `MAGENTO_VERSION`, so one image serves each Magento version of its PHP version.
+- A handwritten `versions.json`, not an API. The Composer metadata of `magento/project-community-edition` has the PHP versions of each Magento version. But each Magento version also needs its own MariaDB and OpenSearch version and its own accepted advisories, and the list keeps 2.4.6, which Adobe no longer supports.
+- A smoke test before each tag. The start runs Composer, `setup:install`, the DI compile and the static deploy. A start that fails leaves the developer without a shop, so CI starts each Magento version before the tag moves.
+- The database wait stops the start. Like the `wordpress` image, the start waits 30 s for the database, but after that time it stops with an error: Magento cannot start without a database.
 
 ### Test the image
 
@@ -118,8 +127,6 @@ images/magento/tests/smoke.sh run 2.4.8-p5 8.3 --quick
 # The image checks of build, for an image that you pulled
 images/magento/tests/smoke.sh check 8.3
 ```
-
-`smoke.sh` loads the helpers and the commands `build`, `check` and `run` from `tests/lib/`, and the scenarios per task from `tests/checks/`; `run --quick` uses no file from that folder. Put a new check in the file of its task.
 
 The smoke test runs the image in `images/magento/tests/compose.yml`, with nginx, MariaDB and OpenSearch. To look into a failed check, start that stack yourself: give the image tag, the Magento version and the versions from the table below, and open http://localhost:8808:
 
@@ -158,11 +165,19 @@ Composer does not install a package that has a known security advisory. For each
 | PKSA-kbc7-dq62-pt7d | spomky-labs/otphp         | high     | 2.4.6-p15                      | Only `Magento_TwoFactorAuth` uses this package, and the image disables that module. Magento 2.4.6 requires `^10.0`, which has no fix.                                                                                                                | 2026-11-24 |
 | PKSA-qv5y-crcz-9nxw | spomky-labs/otphp         | medium   | 2.4.6-p15                      | Same as PKSA-kbc7-dq62-pt7d.                                                                                                                                                                                                                         | 2026-11-24 |
 | PKSA-t85t-2sdq-9qvz | spomky-labs/otphp         | medium   | 2.4.6-p15                      | Same as PKSA-kbc7-dq62-pt7d.                                                                                                                                                                                                                         | 2026-11-24 |
-| PKSA-v91r-5yvq-6fb3 | web-token/jwt-framework   | high     | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Denial of service. Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.10 and later have the fix, but not 4.3.0. The shop listens on 127.0.0.1.                                                                                                | 2026-12-10 |
+| PKSA-v91r-5yvq-6fb3 | web-token/jwt-framework   | high     | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Denial of service. Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.10 and later have the fix, but not 4.3.0. See the tunnel paragraph below the table.                                                                                     | 2026-12-10 |
 | PKSA-nw7t-jkd4-nbqj | web-token/jwt-framework   | high     | 2.4.6-p15, 2.4.7-p10, 2.4.8-p5 | Denial of service without the GMP extension, and the image has GMP. Magento 2.4.6 to 2.4.8 require `^3.1` or `^3.4`. Only 4.2.9 and later have the fix.                                                                                              | 2026-12-10 |
 | PKSA-yzqp-9p72-qzk2 | laminas/laminas-diactoros | medium   | 2.4.6-p15                      | Only `magento/magento2-functional-testing-framework` in the `require-dev` of Magento needs this package, and the shop does not load it. The versions of that framework that fit Magento 2.4.6 require `^2.8`, and only 3.9.1 and later have the fix. | 2026-12-18 |
 | PKSA-f9j7-4qg7-xnh7 | predis/predis             | critical | 2.4.9                          | Magento 2.4.9 requires `^2.0`. No 2.x release has the fix. Both advisories need a Redis connection, and the image and the test stack use no Redis.                                                                                                   | 2026-12-10 |
 | PKSA-b567-hr8h-6y87 | predis/predis             | medium   | 2.4.9                          | Same as PKSA-f9j7-4qg7-xnh7.                                                                                                                                                                                                                         | 2026-12-10 |
+
+A tunnel, for example for webhooks, makes the shop reachable from the internet. On such a `FULL_URL`, the start needs another admin password (see Notes). For the accepted advisories of `web-token/jwt-framework` and `league/flysystem`, a tunnel changes this:
+
+- PKSA-nw7t-jkd4-nbqj costs CPU only without the GMP extension. The image has GMP.
+- PKSA-v91r-5yvq-6fb3 is a denial of service with an encrypted token (JWE) for more than one recipient. Magento reads its web API tokens as signed tokens (JWS). At most, a request keeps php-fpm busy: it gives no access to data.
+- PKSA-w9tt-7782-78jx lets a path with malformed UTF-8 pass the path check of Flysystem. Magento uses Flysystem only for remote storage (`Magento_RemoteStorage`, `Magento_AwsS3`), and the image does not configure it.
+
+Close the tunnel when you no longer need it.
 
 An advisory does not stop the plugin install at the start of a shop. When an advisory blocks a package during the plugin install, the start logs it as a warning and runs `composer require` one more time with that advisory ignored. This applies to the packages of Magento and to the packages of the plugin. After the install, the start puts back the Composer config of the Magento install, so a later `composer update` blocks the advisory again.
 
