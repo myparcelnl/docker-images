@@ -8,7 +8,8 @@ on:
         type: boolean
         default: true
 
-  # Mondays after the weekly php-xd build and the wordpress builds that follow it.
+  # Mondays after the weekly php-xd build and the wordpress and magento builds that follow it. The magento build can
+  # still run at 09:00; the magento job only deletes versions older than two weeks, so its images stay.
   schedule:
     - cron: '0 9 * * 1'
 
@@ -62,5 +63,20 @@ jobs:
           package: wordpress
           delete-untagged: true
           delete-tags: ${{ steps.stale.outputs.tags }}
+          validate: true
+          dry-run: ${{ env.DRY_RUN }}
+
+  magento:
+    runs-on: ubuntu-22.04
+    steps:
+      # A new build leaves untagged images. The untagged platform images of a tagged multi-platform image are its
+      # children: the action keeps them. Each tag other than php<php> is a branch tag or a tag that no build pushes.
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          package: magento
+          delete-untagged: true
+          delete-tags: '^(?!php\d+\.\d+$).+'
+          use-regex: true
+          older-than: 2 weeks
           validate: true
           dry-run: ${{ env.DRY_RUN }}

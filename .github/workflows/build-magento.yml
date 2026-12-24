@@ -1,0 +1,127 @@
+name: 'Build magento images'
+
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Also run the full smoke test (Magento 2.4.8 with PHP 8.3).'
+        type: boolean
+        required: false
+        default: false
+
+  # The magento images build on php-xd, so they follow every php-xd rebuild (each Monday)
+  workflow_run:
+    workflows: ['Build php-xd images']
+    types: [completed]
+    # A php-xd run on a branch pushes php-xd tags too; only main may rebuild the magento images
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  IMAGE: ghcr.io/myparcelnl/magento
+  # The pair of the full smoke test. It runs only on a manual run with full.
+  FULL_MINOR: '2.4.8'
+  FULL_PHP: '8.3'
+
+jobs:
+  prepare:
+    # A workflow_run event also fires when php-xd failed; only build on a new php-xd image.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    outputs:
+      php: ${{ steps.matrix.outputs.php }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 'Read the PHP versions from versions.json'
+        id: matrix
+        shell: bash
+        #language=bash
+        run: echo "php=$(jq -c '[.[].php[]] | unique' images/magento/versions.json)" >> "$GITHUB_OUTPUT"
+
+  # One job per PHP version: build amd64, test it with each Magento version of that PHP version, then push the
+  # amd64 and arm64 image. The tag moves only when the tests pass.
+  build:
+    runs-on: ubuntu-24.04
+    needs:
+      - prepare
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ${{ fromJSON(needs.prepare.outputs.php) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/login-ghcr
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      # The push step below reads the amd64 layers from the same cache, so it pushes the tested image
+      - name: 'Build the amd64 image for the tests'
+        uses: docker/build-push-action@v7
+        with:
+          context: images/magento
+          build-args: PHP_VERSION=${{ matrix.php }}
+          tags: ${{ env.IMAGE }}:php${{ matrix.php }}
+          platforms: linux/amd64
+          load: true
+          cache-from: type=gha,scope=build-php${{ matrix.php }}
+          cache-to: type=gha,scope=build-php${{ matrix.php }},mode=max
+
+      - name: 'Check the image'
+        env:
+          PHP: ${{ matrix.php }}
+        shell: bash
+        run: bash images/magento/tests/smoke.sh check "$PHP"
+
+      - name: 'Smoke test each Magento version'
+        env:
+          PHP: ${{ matrix.php }}
+          FULL: ${{ inputs.full }}
+        shell: bash
+        #language=bash
+        run: |
+          failed=0
+          for magento in $(jq -r --arg php "$PHP" '.[] | select(.php | index($php)) | .magento' images/magento/versions.json); do
+            args=(--quick)
+            if [ "$FULL" = true ] && [ "$PHP" = "$FULL_PHP" ] && [ "${magento%-p*}" = "$FULL_MINOR" ]; then
+              args=()
+            fi
+            echo "::group::Magento $magento ${args[*]:-full}"
+            status=0
+            bash images/magento/tests/smoke.sh run "$magento" "$PHP" ${args[@]+"${args[@]}"} || status=$?
+            echo "::endgroup::"
+            if [ "$status" != 0 ]; then
+              echo "::error::The smoke test of Magento $magento failed"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      # On main: php<php>. On a branch: <branch>-php<php>.
+      - uses: ./.github/actions/build-push
+        with:
+          registry: ghcr.io
+          context: images/magento
+          image: myparcelnl/magento
+          suffix: php${{ matrix.php }}
+          raw-tag-on-branch: 'false'
+          build-args: |
+            PHP_VERSION=${{ matrix.php }}
+
+  notify-on-failure:
+    needs:
+      - prepare
+      - build
+    if: always() && contains(needs.*.result, 'failure')
+    uses: myparcelnl/actions/.github/workflows/notify-on-failure.yml@v6
+    secrets: inherit

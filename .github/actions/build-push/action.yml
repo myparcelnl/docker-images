@@ -1,5 +1,6 @@
+# Used by build-php-xd.yml, build-wordpress.yml and build-magento.yml.
 name: 'Build and push'
-description: 'Builds and pushes an image. Log in to the re'
+description: 'Builds and pushes an image. Log in to the registry first.'
 
 inputs:
   image:
@@ -39,6 +40,11 @@ inputs:
     required: false
     default: 'false'
 
+  raw-tag-on-branch:
+    description: 'Also push the plain suffix tag on a branch, tag or pull request. With false, only main pushes it'
+    required: false
+    default: 'true'
+
   write-cache:
     description: 'Export the layers to the GitHub Actions cache after the build'
     required: false
@@ -56,7 +62,7 @@ runs:
       with:
         images: ${{ inputs.registry }}/${{ inputs.image }}
         tags: |
-          type=raw,value=${{ inputs.suffix }}
+          type=raw,value=${{ inputs.suffix }},enable=${{ github.ref_name == 'main' || inputs.raw-tag-on-branch == 'true' }}
           type=raw,value=latest,enable=${{ github.ref_name == 'main' && inputs.latest == 'true' }} 
           type=ref,event=branch,suffix=-${{ inputs.suffix }},enable=${{ github.ref_name != 'main' }}
           type=ref,event=tag,suffix=-${{ inputs.suffix }},enable=${{ github.ref_name != 'main' }}
