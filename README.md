@@ -98,6 +98,8 @@ services:
       FULL_URL: http://localhost:8130
       WP_URL_REPLACE: http://localhost:8130
       DB_PASSWORD: ${DB_PASSWORD:?}
+      WP_ADMIN_EMAIL: admin@example.com
+      WP_CUSTOMER_EMAIL: customer@example.com
     volumes:
       - ./my-plugin:/tmp/plugins/my-plugin
     depends_on:
@@ -125,7 +127,9 @@ to activate it.
 ### Environment variables
 
 The `Dockerfile` and `config/wordpress/wp-cli.template.yml` in `images/wordpress` hold the
-default values. The default admin and customer logins are for local use only.
+default values. The default admin and customer logins are for local use only. Always set
+`WP_ADMIN_EMAIL` and `WP_CUSTOMER_EMAIL`: WordPress rejects the default addresses, and then does
+not install the shop.
 
 | Variable                                                           | What it sets                                                              |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
