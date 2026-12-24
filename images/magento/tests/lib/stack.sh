@@ -85,15 +85,6 @@ no_log_since() {
   ! log_has_since "$@"
 }
 
-# Waits until the log of the container has the text. Returns 1 after the timeout in seconds.
-wait_log() {
-  local id="$1" text="$2" timeout="$3" start=$SECONDS
-  until grep -qF "$text" <<<"$(docker logs "$id" 2>&1)"; do
-    [ $((SECONDS - start)) -lt "$timeout" ] || return 1
-    sleep 2
-  done
-}
-
 # Waits until a container stopped, at most the given seconds (180). Prints "<status> <exit code>".
 # Without a container id it waits for the php container of the stack.
 wait_exit() {

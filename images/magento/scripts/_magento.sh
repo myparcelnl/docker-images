@@ -12,11 +12,6 @@ database_is_installed() {
   [ -n "$tables" ]
 }
 
-# The same modules that the image build disables. config.php of the image already has them disabled.
-disabled_modules() {
-  as_www /usr/local/lib/magento-scripts/build/disabled-modules.sh | paste -sd, -
-}
-
 install_magento() {
   magento setup:install \
     --db-host="$DB_HOST:$DB_PORT" \
@@ -36,8 +31,7 @@ install_magento() {
     --admin-lastname=MyParcel \
     --language=en_US \
     --currency=EUR \
-    --timezone=Europe/Amsterdam \
-    --disable-modules="$(disabled_modules)"
+    --timezone=Europe/Amsterdam
   apply_admin_settings
   run_first_install_command
   # Last: without it, the next start stops instead of reporting a half-installed shop as ready

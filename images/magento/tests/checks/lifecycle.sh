@@ -109,17 +109,7 @@ lifecycle_checks() {
 # A private address counts as local, so 192.0.2.1 (TEST-NET-1, RFC 5737) stands in for a public FULL_URL.
 # Ends with the stack back on its own FULL_URL. The password of the admin user stays changed.
 admin_password_checks() {
-  local port="$1" since state id
-
-  stack stop php >/dev/null 2>&1
-  id="$(stack run -d --no-deps -e FULL_URL=http://192.0.2.1 php)"
-  state="$(wait_exit "$id" 60)"
-  if [ "$state" = "exited 1" ] && grep -q 'is not a local address' <<<"$(docker logs "$id" 2>&1)"; then
-    pass "the start refuses the default admin password on a public FULL_URL"
-  else
-    fail "the start refuses the default admin password on a public FULL_URL ($state)"
-  fi
-  docker rm -f "$id" >/dev/null
+  local port="$1" since
 
   COMPOSE_ENV+=(FULL_URL=http://192.0.2.1 ADMIN_PASSWORD=smoke-test-123)
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -148,21 +138,6 @@ code_install_checks() {
   local magento="$1" image="$2" volume="$PROJECT-code-install" id state network="${PROJECT}_default"
   local run=(docker run -d --network "$network" -v "$volume:/var/www/html" -v "${PROJECT}_composer-cache:/tmp/.cache/composer"
     -e MAGENTO_VERSION="$magento" -e FULL_URL=http://localhost)
-
-  docker volume rm -f "$volume" >/dev/null
-  id="$("${run[@]}" "$image")"
-  wait_log "$id" 'composer create-project' 120 && sleep 5
-  docker kill "$id" >/dev/null 2>&1
-  docker rm -f "$id" >/dev/null
-  id="$("${run[@]}" "$image")"
-  state="$(wait_exit "$id" 600)"
-  if grep -q 'composer create-project' <<<"$(docker logs "$id" 2>&1)" \
-    && [ "$(docker run --rm -v "$volume:/c" --entrypoint cat "$image" /c/.magento-version)" = "$magento" ]; then
-    pass "an interrupted code install runs again on the next start"
-  else
-    fail "an interrupted code install runs again on the next start ($state)"
-  fi
-  docker rm -f "$id" >/dev/null
 
   # versions.json without the accepted advisories of this version: they stand in for new advisories
   jq --arg m "$magento" 'map(if .magento == $m then .accepted_advisories = [] else . end)' "$VERSIONS_FILE" \

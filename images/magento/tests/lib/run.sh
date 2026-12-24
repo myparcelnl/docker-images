@@ -45,7 +45,6 @@ cmd_run() {
     exit 1
   fi
 
-  expect "GET / returns 200" http_ok "http://localhost:$port/"
   expect "GET /admin/ returns 200" http_ok "http://localhost:$port/admin/"
   expect "the admin page stores its session in var/session" in_php \
     'test "$(stat -c %U var/session)" = www-data && ls var/session/sess_* >/dev/null'

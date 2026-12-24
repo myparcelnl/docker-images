@@ -23,7 +23,6 @@ set -euo pipefail
 : "${OPENSEARCH_PORT:=9200}"
 : "${SMTP_HOST:=}"
 FULL_URL="${FULL_URL%/}"
-export BASE_URL FULL_URL MAGENTO_MODE SMTP_HOST
 
 case "$MAGENTO_MODE" in
   production | developer) ;;
@@ -57,7 +56,7 @@ mkdir -p "$COMPOSER_CACHE_DIR" && chown www-data:www-data "$COMPOSER_CACHE_DIR"
 
 wait_for_mariadb
 install_code
-# On every start: install_code skips installed code, and the volume of an older image has no session folder
+# On every start: PHP keeps the sessions here, and the Magento code has no var/session
 install -d -o www-data -g www-data var/session
 install_plugin
 
@@ -70,7 +69,7 @@ else
     || fail "The database is installed, but app/etc/env.php is missing. To install again, remove the shop data: docker compose down -v"
   upgrade_magento
   # var/ is not copied, so the cache still has config and pages of the old code. setup:upgrade flushes it.
-  if { [ "$CODE_SYNCED" = 1 ] || [ "$PLUGIN_INSTALL_CHANGED" = 1 ]; } && [ "$UPGRADED" = 0 ]; then
+  if [ "$PLUGIN_INSTALL_CHANGED" = 1 ] && [ "$UPGRADED" = 0 ]; then
     magento cache:flush
   fi
   apply_admin_password

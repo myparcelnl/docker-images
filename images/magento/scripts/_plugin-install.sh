@@ -92,9 +92,6 @@ restore_policy() {
 # once with them ignored, so that a new advisory does not stop a development shop.
 require_packages() {
   local output="$1" blocked policy status=0
-  # The exit code of composer, not of tee. `local -` puts back the shell options on return.
-  local -
-  set -o pipefail
 
   as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" && return 0
   blocked="$(blocked_advisories "$output")"
@@ -108,10 +105,6 @@ require_packages() {
   log "> composer require ${COMPOSER_PACKAGES[*]}, with these advisories ignored"
   as_www composer require --no-progress --update-with-dependencies "${COMPOSER_PACKAGES[@]}" 2>&1 | tee "$output" || status=$?
   restore_policy "$policy" composer.json
-  blocked="$(blocked_advisories "$output")"
-  if [ "$status" != 0 ] && [ -n "$blocked" ]; then
-    log "After the retry, the security advisories $blocked block a package. The output above names the package"
-  fi
   return "$status"
 }
 
@@ -126,7 +119,7 @@ detect_checkout() {
     ls -A "$path" 2>/dev/null | grep -qvx vendor && log "WARNING: $path has no composer.json, so it is not used. Check the source path in docker-compose.override.yml"
     return 0
   fi
-  if [ -n "$version_variable" ] && [ -n "${!version_variable}" ]; then
+  if [ -n "${!version_variable}" ]; then
     log "The checkout in $path is not used, because $version_variable is set"
     return 0
   fi

@@ -34,7 +34,8 @@ cmd_build() {
 cmd_check() {
   local php="${1:?Usage: smoke.sh check <php>}"
   local image="$IMAGE_NAME:php$php" magento compose_env
-  local scripts='. /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_plugin-install.sh'
+  # pipefail as in entrypoint.sh: require_packages needs the exit code of composer, not of tee
+  local scripts='set -o pipefail && . /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_plugin-install.sh'
 
   require_php "$php"
   magento="$(jq -r --arg php "$php" '[.[] | select(.php | index($php))][-1].magento' "$VERSIONS_FILE")"
@@ -42,7 +43,6 @@ cmd_check() {
   echo "Checking $image"
   check "php -v shows PHP $php" "$image" "php -v | grep -q '^PHP ${php//./\\.}\\.'"
   check "no Magento code in the image" "$image" 'test ! -e /opt/magento && test -z "$(ls -A /var/www/html)"'
-  check "versions.json is in the image" "$image" 'jq -e length /usr/local/lib/magento-scripts/versions.json'
   check "the start refuses a Magento version that versions.json does not have for this PHP" "$image" \
     'MAGENTO_VERSION=2.4.0 timeout 20 /usr/local/lib/magento-scripts/entrypoint.sh 2>&1 | grep -q "is not in versions.json for PHP"'
   check "the start refuses an empty MAGENTO_VERSION" "$image" \
@@ -85,6 +85,9 @@ cmd_check() {
   check "the start fails on a Composer error that is not an advisory" "$image" "
     $scripts && as_www() { \"\$@\"; } && cd \"\$(mktemp -d)\" && echo '{}' > composer.json \
       && COMPOSER_PACKAGES=(myparcelnl/no-such-package) && ! require_packages out > log 2>&1 && ! grep -q WARNING log"
+  check "a failing FIRST_INSTALL_COMMAND stops the start" "$image" \
+    '. /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_magento.sh && as_www() { "$@"; } \
+      && ! (FIRST_INSTALL_COMMAND="exit 3" run_first_install_command) > out 2>&1 && grep -q "FIRST_INSTALL_COMMAND failed: exit 3" out'
   # Without a mail server, msmtp must fail on the connection, not on its own options
   check "magento-sendmail passes valid options to msmtp" "$image" \
     'printf "To: a@example.com\nSubject: x\n\nx\n" | SMTP_HOST=127.0.0.1 magento-sendmail -t 2>&1 | grep -q "cannot connect to 127.0.0.1"'

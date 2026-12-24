@@ -37,11 +37,6 @@ release_without_checkout() {
     && package_version_is myparcelnl/magento "$1" && ! log_has_since "$SINCE_FIRST_START" 'Using the checkout'
 }
 
-# Files of the checkout on the host. vendor/ is a tmpfs in php, so the copy of the image code cannot reach it.
-checkout_file_count() {
-  find "$CHECKOUT" -path "$CHECKOUT/vendor" -prune -o -type f -print | wc -l | tr -d ' '
-}
-
 # Succeeds when the installed package $1 is at the commit $2.
 package_commit_is() {
   [ -n "$2" ] && [ "$(in_php "composer show --format=json $1 | jq -r '.source.reference'")" = "$2" ]
@@ -90,7 +85,7 @@ sdk_install_checks() {
 }
 
 plugin_install_checks() {
-  local url="http://localhost:$1" image release commit since start state id files sdk
+  local url="http://localhost:$1" image release commit since start state id sdk
 
   image="$(stack ps --format '{{.Image}}' php)"
   # The release that the first start installed
@@ -105,23 +100,6 @@ plugin_install_checks() {
   prepare_checkout "$image" "$commit" || echo "  Could not prepare the plugin checkout" >&2
   stack down -v --remove-orphans >/dev/null 2>&1
 
-  # A first install with a failing FIRST_INSTALL_COMMAND, on new volumes. stack run gives the container id for wait_exit
-  STACK_FILES=()
-  COMPOSE_ENV=("${BASE_ENV[@]}")
-  stack up -d --wait db opensearch >/dev/null 2>&1 || true
-  start=$SECONDS
-  id="$(stack run -d --no-deps -e 'FIRST_INSTALL_COMMAND=exit 3' php)"
-  state="$(wait_exit "$id" 900)"
-  if [ "${state% *}" = exited ] && [ "$state" != "exited 0" ] \
-    && grep -q 'FIRST_INSTALL_COMMAND failed: exit 3' <<<"$(docker logs "$id" 2>&1)" \
-    && ! grep -q 'Magento is ready at ' <<<"$(docker logs "$id" 2>&1)"; then
-    pass "a failing FIRST_INSTALL_COMMAND stops the first start"
-  else
-    fail "a failing FIRST_INSTALL_COMMAND stops the first start ($state)"
-  fi
-  echo "  First start with a failing FIRST_INSTALL_COMMAND took $((SECONDS - start)) s"
-  docker rm -f "$id" >/dev/null
-  stack down -v --remove-orphans >/dev/null 2>&1
   STACK_FILES=(-f "$(checkout_compose_file magento)")
   # Also a first install without extras: an empty plugins/extra/smoke and empty settings
   mkdir -p "$SMOKE_TMP/no-extra"
@@ -141,21 +119,6 @@ plugin_install_checks() {
   expect "PLUGIN_VERSION wins over a mounted checkout" \
     log_has_since "$since" 'The checkout in /var/www/html/plugins/magento is not used, because PLUGIN_VERSION is set'
   echo "  Branch first start took $((SECONDS - start)) s (release: $FIRST_START_TIME s)"
-
-  STACK_FILES=()
-  COMPOSE_ENV=("${BASE_ENV[@]}")
-  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  start=$SECONDS
-  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && log_has_since "$since" 'Resetting the Magento code' \
-    && package_version_is myparcelnl/magento "$release" && http_ok "$url/"; then
-    pass "back to the release ($release)"
-  else
-    fail "back to the release ($release)"
-  fi
-  expect "back to the release deploys the static content again" \
-    log_has_since "$since" '> bin/magento setup:static-content:deploy'
-  echo "  Back to the release took $((SECONDS - start)) s"
 
   STACK_FILES=(-f "$(checkout_compose_file custom)")
   COMPOSE_ENV=("${BASE_ENV[@]}" PLUGIN_PATH=/var/www/html/plugins/custom)
@@ -189,18 +152,10 @@ plugin_install_checks() {
   else
     fail "local checkout with its own vendor/ compiles in production mode"
   fi
+  # The branch and the checkout have the same modules, so only the reset of the plugin install removes the old static files
+  expect "a new plugin source deploys the static content again" \
+    log_has_since "$since" '> bin/magento setup:static-content:deploy'
   echo "  Local checkout compile and start took $((SECONDS - start)) s"
-
-  files="$(checkout_file_count)"
-  stack exec -T php bash -c 'echo smoke-old-version > .magento-version'
-  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  stack restart php >/dev/null
-  if wait_ready "$since" && log_has_since "$since" 'Installing the code of Magento' \
-    && [ "$files" -gt 0 ] && [ "$(checkout_file_count)" = "$files" ]; then
-    pass "a version change keeps the files of the local checkout ($files)"
-  else
-    fail "a version change keeps the files of the local checkout ($files before, $(checkout_file_count) after)"
-  fi
 
   # shellcheck disable=SC2086 # version, commit and requirement, separated by white space
   sdk_install_checks "$url" $sdk

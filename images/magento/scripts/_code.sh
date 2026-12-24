@@ -9,7 +9,6 @@ CLEAN_COMPOSER_LOCK=.magento-composer.lock
 CLEAN_CONFIG_PHP=.magento-config.php
 INSTALL_DIR=/var/www/html/.install-tmp
 MIRROR=https://mirror.mage-os.org/
-CODE_SYNCED=0
 
 # Stops the start when versions.json has no entry for MAGENTO_VERSION with the PHP version of the image.
 # Sets MAGENTO_VERSION to the version in versions.json: a minor version, such as 2.4.8, gets the patch of that minor.
@@ -44,8 +43,6 @@ install_code() {
 
   rsync -a --delete \
     --exclude=/.install-tmp/ \
-    --exclude="/$VERSION_MARKER" \
-    --exclude=/.plugin-install-applied \
     --exclude=/app/etc/env.php \
     --exclude=/pub/media/ \
     --exclude=/var/ \
@@ -55,7 +52,6 @@ install_code() {
   install -d -o www-data -g www-data var
   rm -rf "$INSTALL_DIR" .plugin-install-applied
   printf '%s\n' "$MAGENTO_VERSION" > "$VERSION_MARKER"
-  CODE_SYNCED=1
 }
 
 # Runs Composer and module:enable in the current folder, as www-data. The accepted advisories of versions.json go to a
@@ -94,16 +90,11 @@ download_magento() {
     && as_www cp app/etc/config.php "$CLEAN_CONFIG_PHP"
 }
 
-# composer.json, vendor/ and config.php hold the previous plugin choice. composer install removes each package that the
-# clean composer.lock does not have.
 # Runs a Composer command of the install of Magento as www-data. When security advisories that versions.json does not
 # accept block it, logs a warning and runs it once more without blocking, so that a new advisory does not stop a shop.
 # --empty-first empties the current folder before that run, for create-project.
 composer_for_install() {
   local output blocked status=0 empty=0
-  # The exit code of composer, not of tee. `local -` puts back the shell options on return.
-  local -
-  set -o pipefail
 
   [ "$1" != --empty-first ] || { empty=1; shift; }
   output="$(mktemp)"
@@ -119,6 +110,8 @@ composer_for_install() {
   as_www "$@" --no-blocking
 }
 
+# composer.json, vendor/ and config.php hold the previous plugin choice. composer install removes each package that the
+# clean composer.lock does not have.
 reset_to_installed_code() {
   log "Resetting the Magento code to Magento $MAGENTO_VERSION without the plugin"
   as_www cp "$CLEAN_COMPOSER_JSON" composer.json
