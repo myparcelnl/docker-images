@@ -44,8 +44,8 @@ package_commit_is() {
 
 # Arguments: the URL, and the SDK version, commit and requirement of the plugin release.
 # Both checks use the commit of that release: a moving SDK branch can drop classes that the plugin release uses.
-sdk_install_checks() {
-  local url="$1" version="$2" commit="$3" required="$4" sdk checkout="$SMOKE_TMP/sdk" since start
+sdk_branch_checks() {
+  local url="$1" version="$2" commit="$3" required="$4" sdk since start
 
   # dev-main#<commit> installs that commit, also when no branch has it. The start adds the alias only for an
   # exact requirement; for a range, the developer gives it, as the hint of the start says.
@@ -64,28 +64,10 @@ sdk_install_checks() {
     fail "SDK from a branch, pinned to the commit of $version"
   fi
   echo "  SDK branch start took $((SECONDS - start)) s"
-
-  if [ ! -d "$checkout" ]; then
-    { git init -q "$checkout" && git -C "$checkout" fetch -q --depth 1 https://github.com/myparcelnl/sdk "$commit" \
-      && git -C "$checkout" checkout -q FETCH_HEAD; } || echo "  Could not get SDK commit $commit" >&2
-  fi
-  STACK_FILES=(-f "$(checkout_compose_file sdk "$checkout")")
-  COMPOSE_ENV=("${BASE_ENV[@]}")
-  since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  start=$SECONDS
-  stack up -d --wait --wait-timeout 1200 >/dev/null 2>&1 || true
-  if wait_ready "$since" 60 && log_has_since "$since" 'Using the checkout in /var/www/html/plugins/sdk (SDK_PATH)' \
-    && [ "$(in_php 'readlink -f vendor/myparcelnl/sdk')" = /var/www/html/plugins/sdk ] \
-    && package_version_is myparcelnl/sdk "$version" && http_ok "$url/"; then
-    pass "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
-  else
-    fail "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
-  fi
-  echo "  SDK checkout start took $((SECONDS - start)) s"
 }
 
 plugin_install_checks() {
-  local url="http://localhost:$1" image release commit since start state id sdk
+  local url="http://localhost:$1" image release commit since start state id sdk sdk_version sdk_commit sdk_checkout="$SMOKE_TMP/sdk"
 
   image="$(stack ps --format '{{.Image}}' php)"
   # The release that the first start installed
@@ -96,6 +78,7 @@ plugin_install_checks() {
   # Read while the stack runs the release: the SDK checks need the SDK of the release
   sdk="$(in_php "composer show --format=json myparcelnl/sdk | jq -r '.versions[0] + \" \" + .source.reference'
     jq -r '.require[\"myparcelnl/sdk\"] // empty' vendor/myparcelnl/magento/composer.json")"
+  read -r sdk_version sdk_commit _ <<<"$sdk"
 
   prepare_checkout "$image" "$commit" || echo "  Could not prepare the plugin checkout" >&2
   stack down -v --remove-orphans >/dev/null 2>&1
@@ -135,7 +118,10 @@ plugin_install_checks() {
   echo "  Local checkout up to the vendor/ check took $((SECONDS - start)) s"
   docker rm -f "$id" >/dev/null
 
-  STACK_FILES=(-f "$(checkout_compose_file magento)")
+  # The plugin and the SDK from a checkout, in one start
+  { git init -q "$sdk_checkout" && git -C "$sdk_checkout" fetch -q --depth 1 https://github.com/myparcelnl/sdk "$sdk_commit" \
+    && git -C "$sdk_checkout" checkout -q FETCH_HEAD; } || echo "  Could not get SDK commit $sdk_commit" >&2
+  STACK_FILES=(-f "$(checkout_compose_file magento)" -f "$(checkout_compose_file sdk "$sdk_checkout")")
   COMPOSE_ENV=("${BASE_ENV[@]}")
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   start=$SECONDS
@@ -145,6 +131,13 @@ plugin_install_checks() {
     pass "local checkout is found without PLUGIN_PATH"
   else
     fail "local checkout is found without PLUGIN_PATH"
+  fi
+  if log_has_since "$since" 'Using the checkout in /var/www/html/plugins/sdk (SDK_PATH)' \
+    && [ "$(in_php 'readlink -f vendor/myparcelnl/sdk')" = /var/www/html/plugins/sdk ] \
+    && package_version_is myparcelnl/sdk "$sdk_version"; then
+    pass "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
+  else
+    fail "local SDK checkout is found without SDK_PATH and gets the SDK version that the plugin requires"
   fi
   if [ -d "$CHECKOUT/vendor/magento/framework" ] && in_php 'test -e generated/metadata/global.php' \
     && in_php 'bin/magento deploy:mode:show | grep -q production' && styles_ok "$url/"; then
@@ -158,7 +151,7 @@ plugin_install_checks() {
   echo "  Local checkout compile and start took $((SECONDS - start)) s"
 
   # shellcheck disable=SC2086 # version, commit and requirement, separated by white space
-  sdk_install_checks "$url" $sdk
+  sdk_branch_checks "$url" $sdk
 
   STACK_FILES=()
   COMPOSE_ENV=("${BASE_ENV[@]}")
