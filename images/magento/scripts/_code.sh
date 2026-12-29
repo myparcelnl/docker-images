@@ -54,34 +54,29 @@ install_code() {
   printf '%s\n' "$MAGENTO_VERSION" > "$VERSION_MARKER"
 }
 
-# Runs Composer and module:enable in the current folder, as www-data. The accepted advisories of versions.json go to a
-# global config for create-project, then to the project's composer.json.
+# Runs Composer and module:enable in the current folder, as www-data. One Composer resolve: create-project only writes
+# composer.json, and one edit adds the mirror, the accepted advisories of versions.json and the language packs.
 download_magento() {
-  local advisories home packs
+  local advisories packs
 
   advisories="$(jq -c --arg m "$MAGENTO_VERSION" 'first(.[] | select(.magento == $m)) | .accepted_advisories // []' "$VERSIONS_FILE")"
-  home="$(mktemp -d)"
-  jq -n --argjson ids "$advisories" '{config: {policy: {advisories: {"ignore-id": $ids}}}}' > "$home/config.json"
-  chown -R www-data:www-data "$home"
-
-  log "> composer create-project magento/project-community-edition:$MAGENTO_VERSION"
-  composer_for_install --empty-first env COMPOSER_HOME="$home" composer create-project --no-progress --repository-url="$MIRROR" \
-    "magento/project-community-edition:$MAGENTO_VERSION" . || return 1
-  rm -rf "$home"
-
-  # Drop repo.magento.com: it needs keys
-  as_www bash -c 'jq --argjson ids "$1" '\''del(.repositories)
-    | if ($ids | length) > 0 then .config.policy.advisories["ignore-id"] = $ids else . end'\'' composer.json > composer.json.new' \
-    _ "$advisories" && as_www mv composer.json.new composer.json || return 1
-  as_www composer config repositories.mage-os composer "$MIRROR" || return 1
-  # The plugin releases need the SDK beta; prefer-stable keeps every other package stable
-  as_www composer config minimum-stability beta && as_www composer config prefer-stable true || return 1
-
   # Community language packs (Magento Community Engineering, Crowdin) for the locales of locales.sh; en_US is in core
-  packs="$(/usr/local/lib/magento-scripts/build/locales.sh | grep -vx en_US | tr 'A-Z' 'a-z' | sed 's#^#community-engineering/language-#')"
-  log "> composer require of the language packs"
-  # shellcheck disable=SC2086 # one argument per package
-  composer_for_install composer require --no-progress $packs || return 1
+  packs="$(/usr/local/lib/magento-scripts/build/locales.sh | grep -vx en_US | tr 'A-Z' 'a-z' \
+    | sed 's#^#community-engineering/language-#' | jq -Rnc '[inputs]')"
+
+  log "> composer create-project --no-install magento/project-community-edition:$MAGENTO_VERSION"
+  as_www composer create-project --no-install --no-progress --repository-url="$MIRROR" \
+    "magento/project-community-edition:$MAGENTO_VERSION" . || return 1
+  # Drop repo.magento.com: it needs keys. The plugin releases need the SDK beta; prefer-stable keeps every other package stable.
+  as_www bash -c 'jq --arg mirror "$1" --argjson ids "$2" --argjson packs "$3" '\''
+    .repositories = {"mage-os": {type: "composer", url: $mirror}}
+    | .["minimum-stability"] = "beta" | .["prefer-stable"] = true
+    | .require += ($packs | map({(.): "*"}) | add)
+    | if ($ids | length) > 0 then .config.policy.advisories["ignore-id"] = $ids else . end'\'' composer.json > composer.json.new' \
+    _ "$MIRROR" "$advisories" "$packs" && as_www mv composer.json.new composer.json || return 1
+
+  log "> composer update"
+  composer_for_install composer update --no-progress || return 1
 
   # Writes app/etc/config.php with the disabled modules of disabled-modules.sh. setup:install makes env.php.
   log "> bin/magento module:enable --all, module:disable of build/disabled-modules.sh"
@@ -92,11 +87,9 @@ download_magento() {
 
 # Runs a Composer command of the install of Magento as www-data. When security advisories that versions.json does not
 # accept block it, logs a warning and runs it once more without blocking, so that a new advisory does not stop a shop.
-# --empty-first empties the current folder before that run, for create-project.
 composer_for_install() {
-  local output blocked status=0 empty=0
+  local output blocked status=0
 
-  [ "$1" != --empty-first ] || { empty=1; shift; }
   output="$(mktemp)"
   as_www "$@" 2>&1 | tee "$output" || status=$?
   blocked="$(blocked_advisories "$output")"
@@ -106,7 +99,6 @@ composer_for_install() {
 
   # The smoke test fails on this line: CI must not push an image with an advisory that nobody checked
   log "WARNING: security advisories that versions.json does not accept block a package of Magento $MAGENTO_VERSION: $blocked. The output above names the package. The start installs it without blocking"
-  [ "$empty" = 0 ] || find . -mindepth 1 -delete
   as_www "$@" --no-blocking
 }
 
