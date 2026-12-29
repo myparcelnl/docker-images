@@ -64,6 +64,10 @@ cmd_run() {
   fi
   expect "the Composer policy of the code install is back after the plugin install" in_php \
     'diff <(jq -S ".config.policy" .magento-composer.json) <(jq -S ".config.policy" composer.json)'
+  # Magento 2.4.8 and later send mail with Symfony mailer, which refuses a sendmail command without -t or -bs
+  expect "Symfony mailer accepts the sendmail_path of PHP" in_php \
+    "php -r 'require \"vendor/autoload.php\"; \$f = \"Symfony\\Component\\Mailer\\Transport\\NativeTransportFactory\";
+      if (class_exists(\$f)) { \$d = \"Symfony\\Component\\Mailer\\Transport\\Dsn\"; (new \$f())->create(new \$d(\"native\", \"default\")); }'"
   expect "only the SDK may be a beta" in_php \
     'jq -e "(.\"minimum-stability\" // \"stable\") == \"stable\" and .require[\"myparcelnl/sdk\"] == \"@beta\"" composer.json >/dev/null'
   installed_code_checks "$magento"

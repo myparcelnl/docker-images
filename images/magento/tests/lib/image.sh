@@ -89,8 +89,9 @@ cmd_check() {
     '. /usr/local/lib/magento-scripts/_helpers.sh && . /usr/local/lib/magento-scripts/_magento.sh && as_www() { "$@"; } \
       && ! (FIRST_INSTALL_COMMAND="exit 3" run_first_install_command) > out 2>&1 && grep -q "FIRST_INSTALL_COMMAND failed: exit 3" out'
   # Without a mail server, msmtp must fail on the connection, not on its own options
-  check "magento-sendmail passes valid options to msmtp" "$image" \
-    'printf "To: a@example.com\nSubject: x\n\nx\n" | SMTP_HOST=127.0.0.1 magento-sendmail -t 2>&1 | grep -q "cannot connect to 127.0.0.1"'
+  check "the sendmail_path of PHP passes valid options to msmtp" "$image" \
+    'printf "To: a@example.com\nSubject: x\n\nx\n" | SMTP_HOST=127.0.0.1 sh -c "$(php -r "echo ini_get(\"sendmail_path\");")" 2>&1 \
+      | grep -q "cannot connect to 127.0.0.1"'
   if [ "$(docker image inspect --format '{{json .Config.Cmd}}' "$image")" = '["/usr/local/lib/magento-scripts/entrypoint.sh"]' ]; then
     pass "the image starts with entrypoint.sh"
   else
