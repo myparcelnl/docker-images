@@ -177,6 +177,9 @@ install_plugin() {
     # The newest release on Packagist
     COMPOSER_PACKAGES+=(myparcelnl/magento)
   fi
+  # The plugin requires an SDK beta. Composer reads stability flags only in the root composer.json, so the root allows
+  # the beta for the SDK alone. A set SDK_VERSION or SDK_PATH brings its own flag.
+  [ -n "$SDK_VERSION$SDK_PATH" ] || COMPOSER_PACKAGES+=(myparcelnl/sdk:@beta)
   [ -z "$SDK_VERSION" ] || add_vcs_package myparcel-sdk https://github.com/myparcelnl/sdk myparcelnl/sdk "$(sdk_constraint "$sdk_required")"
   [ -z "$SDK_PATH" ] || add_path_package myparcel-sdk SDK_PATH "$SDK_PATH" "$sdk_required"
   for path in "${EXTRA_PATHS[@]}"; do

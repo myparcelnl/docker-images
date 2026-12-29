@@ -64,6 +64,8 @@ cmd_run() {
   fi
   expect "the Composer policy of the code install is back after the plugin install" in_php \
     'diff <(jq -S ".config.policy" .magento-composer.json) <(jq -S ".config.policy" composer.json)'
+  expect "only the SDK may be a beta" in_php \
+    'jq -e "(.\"minimum-stability\" // \"stable\") == \"stable\" and .require[\"myparcelnl/sdk\"] == \"@beta\"" composer.json >/dev/null'
   installed_code_checks "$magento"
   expect "admin/captcha/enable = 0" config_is admin/captcha/enable 0
   expect "customer/captcha/enable = 0" config_is customer/captcha/enable 0

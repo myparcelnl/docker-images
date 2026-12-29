@@ -67,10 +67,9 @@ download_magento() {
   log "> composer create-project --no-install magento/project-community-edition:$MAGENTO_VERSION"
   as_www composer create-project --no-install --no-progress --repository-url="$MIRROR" \
     "magento/project-community-edition:$MAGENTO_VERSION" . || return 1
-  # Drop repo.magento.com: it needs keys. The plugin releases need the SDK beta; prefer-stable keeps every other package stable.
+  # Drop repo.magento.com: it needs keys
   as_www bash -c 'jq --arg mirror "$1" --argjson ids "$2" --argjson packs "$3" '\''
     .repositories = {"mage-os": {type: "composer", url: $mirror}}
-    | .["minimum-stability"] = "beta" | .["prefer-stable"] = true
     | .require += ($packs | map({(.): "*"}) | add)
     | if ($ids | length) > 0 then .config.policy.advisories["ignore-id"] = $ids else . end'\'' composer.json > composer.json.new' \
     _ "$MIRROR" "$advisories" "$packs" && as_www mv composer.json.new composer.json || return 1
