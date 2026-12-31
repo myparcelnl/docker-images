@@ -1,5 +1,5 @@
-# Installs the plugin from a release or a checkout in plugins/magento, and the SDK from the release that the plugin
-# requires or a checkout in plugins/sdk. Composer path repositories link a checkout into vendor/.
+# Installs the plugin from a release or a checkout in plugins/magento, and the SDK from a checkout in plugins/sdk or
+# as the newest version, beta included, that fits the plugin. Composer path repositories link a checkout into vendor/.
 
 PLUGIN_MARKER=.plugin-install-applied
 

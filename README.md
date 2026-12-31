@@ -32,7 +32,7 @@ Every image uses the same base, so switching PHP versions only means switching t
 
 The images are rebuilt every week. PHP versions that are end of life (7.4, 8.0, 8.1) only get the security fixes that packages.sury.org backports.
 
-The `wordpress` and `magento` images in this repo follow every successful `php-xd` build through a `workflow_run` trigger in their workflow; a new image that builds on `php-xd` needs the same trigger. Every Monday `cleanup-ghcr.yml` deletes the untagged versions and the tags no workflow builds anymore from the `php-xd` and `wordpress` packages. For `magento` it deletes the untagged versions, and each tag other than `php<php>` two weeks after its last push. Images built outside this repo (for example in `docker-shopware` and `pdk`) only pick up a new `php-xd` when you build them with `docker compose build --pull`.
+The `wordpress` and `magento` images in this repo follow every successful `php-xd` build through a `workflow_run` trigger in their workflow; a new image that builds on `php-xd` needs the same trigger. Every Monday `cleanup-ghcr.yml` deletes the untagged versions and the tags no workflow builds anymore from the `php-xd` and `wordpress` packages. For `magento` it deletes the untagged versions and each tag other than `php<php>` when they are older than two weeks. Images built outside this repo (for example in `docker-shopware` and `pdk`) only pick up a new `php-xd` when you build them with `docker compose build --pull`.
 
 Before October 2026 the images were Alpine based. The `<version>-alpine<alpine version>`, `<version>-fpm-alpine` and `<version>-cli-alpine` tags are not rebuilt anymore and do not get security fixes. A Dockerfile that builds on `php-xd` and uses `apk`, `docker-php-ext-install` or `pecl` needs the `apt-get` commands below instead.
 
@@ -100,22 +100,21 @@ The install of Magento adds about 45 s to the first start, and downloads about 3
 - `ghcr.io/myparcelnl/magento:php<php>`, for example `php8.3`. One image for each PHP version of `versions.json`.
 - A run on a branch pushes only `<branch>-php<php>`, for example `feat-magento-image-php8.3`.
 
-`build-magento.yml` builds the images after each successful `php-xd` build (every Monday), at 18:00 UTC on a day with a change in `images/magento` on `main` (`schedule.yml` and `schedule-trigger.yml`), and when you start it manually. One job per PHP version builds and pushes one multi-platform image for `linux/amd64` and `linux/arm64`.
+`build-magento.yml` builds the images after each successful `php-xd` build on `main`, at 18:00 UTC on a day with a change in `images/magento` on `main` (`schedule.yml` and `schedule-trigger.yml`), and when you start it manually. One job per PHP version builds and pushes one multi-platform image for `linux/amd64` and `linux/arm64`.
 
 To build an image on your machine: `docker build --build-arg PHP_VERSION=8.3 -t ghcr.io/myparcelnl/magento:php8.3 images/magento`.
 
 ### Differences from the wordpress image
 
-The image follows the `wordpress` image: it builds on `php-xd`, the start installs the application and the plugin, and the start is the check. It differs where Magento needs it:
+As in the `wordpress` image, the image builds on `php-xd`, the start installs the application and the plugin, and CI only builds and pushes. It differs in these points:
 
-- Tags per PHP version, not per version pair. The start installs the Magento version of `MAGENTO_VERSION`, so one image serves each Magento version of its PHP version.
-- A handwritten `versions.json`, not an API. The Composer metadata of `magento/product-community-edition` has the PHP versions of each Magento version. But each Magento version also needs its own MariaDB and OpenSearch version, and the list keeps 2.4.6, which Adobe no longer supports.
-- The start stops on each failed step, and writes `/tmp/magento-ready` only at the end. The compose file that runs the image adds a healthcheck on that file, and the web container waits for it, because the volume has no code before the first install.
-- The database wait stops the start. Like the `wordpress` image, the start waits 30 s for the database, but after that time it stops with an error: Magento cannot start without a database.
+- Tags per PHP version, not per version pair: one image serves each Magento version of its PHP version.
+- A handwritten `versions.json`, not an API: each Magento version also needs its own MariaDB and OpenSearch version.
+- The start stops on each failed step, also when the database is not there after 30 s. It writes `/tmp/magento-ready` only at the end. The compose file that runs the image adds a healthcheck on that file.
 
 ### Versions
 
-`images/magento/versions.json` holds the Magento versions and the PHP versions of each. CI reads it, and the start accepts only a `MAGENTO_VERSION` that it has for the PHP version of the image, or the installed version. MariaDB and OpenSearch are the versions that the shop uses with that Magento version.
+`images/magento/versions.json` holds the Magento versions and the PHP versions of each. CI reads it, and the start accepts only a `MAGENTO_VERSION` that it has for the PHP version of the image, or the installed version. The image does not read the MariaDB and OpenSearch versions: they are for the compose file of the shop.
 
 > [!WARNING]
 > Adobe does not support Magento 2.4.6 since 2026-08-11. The image keeps 2.4.6 only because merchants still run it.
@@ -136,10 +135,10 @@ The image follows the `wordpress` image: it builds on `php-xd`, the start instal
 
 ### Notes
 
-- The image disables two-factor authentication (`Magento_TwoFactorAuth`, `Magento_AdminAdobeImsTwoFactorAuth`) and all PayPal Braintree modules (`PayPal_Braintree*`). The Braintree admin script needs Prototype.js, which the Magento admin does not load. It stops the JavaScript on every configuration page, also the MyParcel settings. The install also turns off the captcha and forced password changes, and keeps an admin session for a day.
-- Composer blocks no package with a security advisory (`policy.advisories.block` is `false`), so a developer can also install an old plugin release. The Composer audit shows each advisory as a warning. The Magento testshop of plugin-test-shops-infra does the same.
+- The image disables two-factor authentication (`Magento_TwoFactorAuth`, `Magento_AdminAdobeImsTwoFactorAuth`) and all PayPal Braintree modules (`PayPal_Braintree*`). Their admin script stops the JavaScript on every configuration page, also the MyParcel settings. The install also turns off the captcha and forced password changes, and keeps an admin session for a day.
+- Composer blocks no package with a security advisory (`policy.advisories.block` is `false`), so an advisory does not block an old plugin release. The Composer audit shows each advisory as a warning.
 - The first start installs Magento with the dependency versions of that day. A restart keeps them, also after a new image. To get newer dependencies, remove the volumes with `docker compose down -v`, or run `composer update` in the php container as `www-data` (`docker compose exec --user www-data php composer update`). Files that root creates break the shop.
-- The start installs Magento only into an empty volume. An installed shop keeps its patch when `MAGENTO_VERSION` is its minor version, such as `2.4.8`, also after a new image with another patch. When `MAGENTO_VERSION` is another version, the start stops: remove the volumes with `docker compose down -v`.
+- The start installs Magento only when the volume has no `.magento-version` file. An installed shop keeps its patch when `MAGENTO_VERSION` is its minor version, such as `2.4.8`, also after a new image with another patch. When `MAGENTO_VERSION` is another version, the start stops: remove the volumes with `docker compose down -v`.
 - The start uses a checkout at `/var/www/html/plugins/magento` or `/var/www/html/plugins/sdk` when that folder has a `composer.json`. Composer links it into `vendor/`. A plugin checkout together with `PLUGIN_VERSION` stops the start. The SDK checkout installs with the version in its `composer.json`. Without `PLUGIN_VERSION`, Composer installs the newest plugin release that fits the SDK checkout, which can be an older release. With `PLUGIN_VERSION` or a plugin checkout, a version that does not fit the SDK constraint of the plugin stops the start.
 - The start installs the plugin again when `PLUGIN_VERSION` changes, or when a checkout is mounted or removed. A restart keeps the installed release. To get a newer release, or after a branch switch that changes the `composer.json` of a checkout, run `composer update --with-dependencies myparcelnl/magento myparcelnl/sdk` and `bin/magento setup:upgrade` in the php container as `www-data`.
 - `ADMIN_USER` counts only on the first install. To use another user name, remove the volumes with `docker compose down -v`. On a `FULL_URL` that is not local, a changed `ADMIN_USER` stops the start.

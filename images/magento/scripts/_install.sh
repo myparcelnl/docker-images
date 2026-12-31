@@ -42,7 +42,7 @@ install_code() {
   rm -rf /tmp/magento
   as_www composer create-project --no-install --no-progress --repository-url="$MIRROR" \
     "magento/project-community-edition:$MAGENTO_VERSION" /tmp/magento || fail "Composer could not get Magento $MAGENTO_VERSION from $MIRROR"
-  # Only the mirror: repo.magento.com needs keys. No advisory blocks a package, so old plugin releases install.
+  # Only the mirror: repo.magento.com needs keys. No security advisory blocks a package.
   jq --arg mirror "$MIRROR" '.repositories = {"mage-os": {type: "composer", url: $mirror}}
     | .require += {"community-engineering/language-fr_fr": "*", "community-engineering/language-it_it": "*",
       "community-engineering/language-nl_nl": "*"}

@@ -1,6 +1,4 @@
-# The php container of a Magento shop: php-fpm, Composer and the start scripts. The first start installs Magento of
-# MAGENTO_VERSION into the volume at /var/www/html, then the MyParcel plugin, in developer mode.
-# nginx, MariaDB and OpenSearch run in their own containers.
+# The php container of a Magento shop. The first start installs Magento and the MyParcel plugin, see the README.
 ARG PHP_VERSION="8.3"
 
 FROM ghcr.io/myparcelnl/php-xd:${PHP_VERSION}
@@ -8,8 +6,7 @@ FROM ghcr.io/myparcelnl/php-xd:${PHP_VERSION}
 ARG PHP_VERSION
 ARG DEBIAN_FRONTEND=noninteractive
 
-# PHP extensions from the Adobe Open Source requirements that php-xd does not have. ftp, sockets and the other
-# extensions of php-common come with php-cli, xsl with php-xml. PHP 8.5 and later have OPcache built in.
+# Extensions that Magento needs and php-xd does not have. PHP 8.5 and later have OPcache built in.
 # gmp: without it, web-token/jwt-framework is slow on RSA tokens (PKSA-nw7t-jkd4-nbqj).
 RUN apt-get update && \
     opcache="php${PHP_VERSION}-opcache" && \
