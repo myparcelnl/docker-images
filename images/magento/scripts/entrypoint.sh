@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
-# Start sequence of the php container: wait for the services, install the Magento code, install the plugin, install or
-# upgrade the database, set the base URLs and the deploy mode, compile in production mode, then run php-fpm in the foreground.
+# Start of the php container: install Magento and the plugin, install or upgrade the database, then run php-fpm.
+# Each failed step stops the start before the ready marker, so the healthcheck of the compose stack never passes.
 set -euo pipefail
 
 : "${MAGENTO_VERSION:=}"
 : "${BASE_URL:=localhost}"
 : "${FULL_URL:=https://$BASE_URL}"
-: "${MAGENTO_MODE:=production}"
 : "${ADMIN_USER:=admin}"
 : "${ADMIN_PASSWORD:=admin123}"
 : "${PLUGIN_VERSION:=}"
-: "${SDK_VERSION:=}"
-: "${PLUGIN_PATH:=}"
-: "${SDK_PATH:=}"
 : "${FIRST_INSTALL_COMMAND:=}"
 : "${DB_HOST:=db}"
 : "${DB_PORT:=3306}"
@@ -21,42 +17,32 @@ set -euo pipefail
 : "${DB_PASSWORD:=magento}"
 : "${OPENSEARCH_HOST:=opensearch}"
 : "${OPENSEARCH_PORT:=9200}"
-: "${SMTP_HOST:=}"
 FULL_URL="${FULL_URL%/}"
-
-case "$MAGENTO_MODE" in
-  production | developer) ;;
-  *) echo "[entrypoint] ERROR: MAGENTO_MODE must be production or developer, not '$MAGENTO_MODE'" >&2; exit 1 ;;
-esac
 
 scripts=/usr/local/lib/magento-scripts
 # shellcheck source=_helpers.sh
 . "$scripts/_helpers.sh"
-# shellcheck source=_services.sh
-. "$scripts/_services.sh"
-# shellcheck source=_code.sh
-. "$scripts/_code.sh"
-# shellcheck source=_magento.sh
-. "$scripts/_magento.sh"
-# shellcheck source=_plugin-install.sh
-. "$scripts/_plugin-install.sh"
+# shellcheck source=_install.sh
+. "$scripts/_install.sh"
+# shellcheck source=_plugin.sh
+. "$scripts/_plugin.sh"
 
 if [ "$ADMIN_PASSWORD" = admin123 ] && ! is_local_url "$FULL_URL"; then
   fail "FULL_URL $FULL_URL is not a local address, and ADMIN_PASSWORD is the default admin123. A tunnel or a public address makes the admin reachable from the internet: set another ADMIN_PASSWORD"
 fi
-check_version_pair
 
 ready_marker=/tmp/magento-ready
 # The container file system survives a restart
 rm -f "$ready_marker"
 cd /var/www/html
-
+# After the cd: it reads the installed version
+check_version_pair
 # A new volume or bind mount on the Composer cache belongs to root
 mkdir -p "$COMPOSER_CACHE_DIR" && chown www-data:www-data "$COMPOSER_CACHE_DIR"
 
 wait_for_mariadb
 install_code
-# On every start: PHP keeps the sessions here, and the Magento code has no var/session
+# PHP keeps the sessions here, and the Magento code has no var/session
 install -d -o www-data -g www-data var/session
 install_plugin
 
@@ -65,23 +51,11 @@ if ! database_is_installed; then
 else
   install_is_complete \
     || fail "A previous install did not finish. Find the cause in the log of that start. To install again, remove the shop data: docker compose down -v"
-  [ -e app/etc/env.php ] \
-    || fail "The database is installed, but app/etc/env.php is missing. To install again, remove the shop data: docker compose down -v"
-  upgrade_magento
-  # var/ is not copied, so the cache still has config and pages of the old code. setup:upgrade flushes it.
-  if [ "$PLUGIN_INSTALL_CHANGED" = 1 ] && [ "$UPGRADED" = 0 ]; then
-    magento cache:flush
-  fi
+  as_www php bin/magento setup:db:status >/dev/null || magento setup:upgrade
   apply_admin_password
 fi
-
 set_base_urls
-if [ "$CONFIG_CHANGED" = 1 ]; then
-  magento cache:clean config full_page
-fi
-set_deploy_mode
-check_checkout_vendors
-compile_when_missing
+magento cache:flush >/dev/null
 
 touch "$ready_marker"
 log "Magento is ready at $FULL_URL"

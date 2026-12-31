@@ -1,5 +1,5 @@
 # The php container of a Magento shop: php-fpm, Composer and the start scripts. The first start installs Magento of
-# MAGENTO_VERSION into the web-data volume at /var/www/html, then the MyParcel plugin, and in production mode compiles.
+# MAGENTO_VERSION into the web-data volume at /var/www/html, then the MyParcel plugin, in developer mode.
 # nginx, MariaDB and OpenSearch run in their own containers.
 ARG PHP_VERSION="8.3"
 
@@ -23,25 +23,17 @@ RUN apt-get update && \
       php${PHP_VERSION}-xsl \
       php${PHP_VERSION}-zip \
       ${opcache} \
-      curl \
       git \
       jq \
-      less \
       mariadb-client \
       msmtp \
-      procps \
-      rsync \
       vim \
       zsh \
     && \
-    rm -rf /var/lib/apt/lists/* && \
-    for ext in bcmath ctype curl dom fileinfo ftp gd gmp intl mbstring pcov pdo_mysql simplexml soap sockets sodium xdebug xsl zip "Zend OPcache"; do \
-      php -m | grep -qixF "$ext" || { echo "PHP extension $ext is missing" >&2; exit 1; }; \
-    done
+    rm -rf /var/lib/apt/lists/*
 
 COPY config/php/magento.ini ${PHP_INI_DIR}/mods-available/
 COPY config/php-fpm/        ${PHP_INI_DIR}/fpm/pool.d/
-COPY config/bin/            /usr/local/bin/
 
 ENV COMPOSER_HOME=/var/www/.composer \
     COMPOSER_CACHE_DIR=/tmp/.cache/composer \
@@ -54,13 +46,11 @@ RUN phpenmod magento && \
 WORKDIR /var/www/html
 ENV PATH="/var/www/html/bin:${PATH}"
 
-# The start reads the Magento versions of this PHP version and their accepted advisories
+# The start reads the Magento versions of this PHP version
 COPY versions.json /usr/local/lib/magento-scripts/
 # Last, so that a change in the start scripts does not rebuild the layers above
 COPY scripts/ /usr/local/lib/magento-scripts/
 
-LABEL org.opencontainers.image.source="https://github.com/myparcelnl/docker-images" \
-      org.opencontainers.image.description="php container for a Magento Open Source shop. The start installs Magento and the MyParcel plugin." \
-      org.opencontainers.image.version="php${PHP_VERSION}"
+LABEL org.opencontainers.image.source="https://github.com/myparcelnl/docker-images"
 
 CMD ["/usr/local/lib/magento-scripts/entrypoint.sh"]
