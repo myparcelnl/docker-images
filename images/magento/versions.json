@@ -1,0 +1,26 @@
+[
+  {
+    "magento": "2.4.6-p15",
+    "php": ["8.2"],
+    "mariadb": "10.11",
+    "opensearch": "3.10.0"
+  },
+  {
+    "magento": "2.4.7-p10",
+    "php": ["8.2", "8.3"],
+    "mariadb": "11.8",
+    "opensearch": "3.10.0"
+  },
+  {
+    "magento": "2.4.8-p5",
+    "php": ["8.3", "8.4"],
+    "mariadb": "11.8",
+    "opensearch": "3.10.0"
+  },
+  {
+    "magento": "2.4.9",
+    "php": ["8.4", "8.5"],
+    "mariadb": "12.3",
+    "opensearch": "3.10.0"
+  }
+]

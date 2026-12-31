@@ -1,0 +1,73 @@
+name: 'Build magento images'
+
+on:
+  workflow_dispatch:
+
+  # The magento images build on php-xd, so they follow every php-xd build
+  workflow_run:
+    workflows:
+      - 'Build php-xd images'
+    types:
+      - completed
+    # A php-xd run on a branch pushes php-xd tags too; only main may rebuild the magento images
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A workflow_run run of a failed php-xd build skips its jobs, so it must not cancel a running build
+  cancel-in-progress: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+
+jobs:
+  prepare:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    outputs:
+      php: ${{ steps.matrix.outputs.php }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 'Read the PHP versions from versions.json'
+        id: matrix
+        #language=bash
+        run: echo "php=$(jq -c '[.[].php[]] | unique' images/magento/versions.json)" >> "$GITHUB_OUTPUT"
+        shell: bash
+
+  build:
+    runs-on: ubuntu-24.04
+    needs:
+      - prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ${{ fromJSON(needs.prepare.outputs.php) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/login-ghcr
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # On main: php<php>. On a branch: <branch>-php<php>.
+      - uses: ./.github/actions/build-push
+        with:
+          registry: ghcr.io
+          cache-mode: 'min'
+          context: images/magento
+          image: myparcelnl/magento
+          suffix: php${{ matrix.php }}
+          raw-tag-on-branch: 'false'
+          build-args: |
+            PHP_VERSION=${{ matrix.php }}
+
+  notify-on-failure:
+    needs:
+      - prepare
+      - build
+    if: always() && contains(needs.*.result, 'failure')
+    uses: myparcelnl/actions/.github/workflows/notify-on-failure.yml@v6
+    secrets: inherit
