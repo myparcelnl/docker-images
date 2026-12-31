@@ -8,15 +8,15 @@ MIRROR=https://mirror.mage-os.org/
 # admin:user:create stops when the email of the existing user is different
 ADMIN_EMAIL=admin@example.com
 
-# Stops the start when versions.json has no MAGENTO_VERSION for the PHP version of the image. A minor version, such as
-# 2.4.8, gets the patch in versions.json, or the installed patch of that minor.
+# Resolves MAGENTO_VERSION to the installed version when it matches, else to the version in versions.json for the PHP
+# version of the image, and stops the start when there is neither. A matching installed version skips the PHP check.
 check_version_pair() {
   local versions resolved installed
 
   installed="$(cat "$VERSION_MARKER" 2>/dev/null || true)"
   versions="$(jq -r --arg php "$PHP_VERSION" '[.[] | select(.php | index($php)) | .magento] | join(", ")' "$VERSIONS_FILE")"
-  resolved="$(jq -r --arg m "$MAGENTO_VERSION" --arg php "$PHP_VERSION" 'first(.[]
-    | select((.php | index($php)) and (.magento == $m or (.magento | split("-")[0]) == $m)) | .magento) // empty' \
+  resolved="$(jq -r --arg version "$MAGENTO_VERSION" --arg php "$PHP_VERSION" 'first(.[]
+    | select((.php | index($php)) and (.magento == $version or (.magento | split("-")[0]) == $version)) | .magento) // empty' \
     "$VERSIONS_FILE")"
   # A newer image with another patch, or without this version, keeps the installed shop
   if [ -n "$installed" ] && { [ "$installed" = "$MAGENTO_VERSION" ] || [ "${installed%%-*}" = "$MAGENTO_VERSION" ]; }; then
@@ -48,12 +48,12 @@ install_code() {
       "community-engineering/language-nl_nl": "*"}
     | .config.policy.advisories.block = false' /tmp/magento/composer.json | as_www tee composer.json >/dev/null
   log "> composer update"
-  as_www composer update --no-progress || fail "Composer could not install Magento $MAGENTO_VERSION. The output above gives the cause"
+  as_www composer update --no-progress --audit-format=plain || fail "Composer could not install Magento $MAGENTO_VERSION. The output above gives the cause"
   printf '%s\n' "$MAGENTO_VERSION" > "$VERSION_MARKER"
 }
 
-# Two-factor authentication, and every PayPal Braintree module: their admin script needs Prototype.js and stops the
-# JavaScript on every configuration page.
+# Enables every module except two-factor authentication and the PayPal Braintree modules: the Braintree admin script
+# needs Prototype.js and stops the JavaScript on every configuration page.
 enable_modules() {
   local braintree
 

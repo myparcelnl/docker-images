@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Start of the php container: install Magento and the plugin, install or upgrade the database, then run php-fpm.
-# Each failed step stops the start before the ready marker, so the healthcheck of the compose stack never passes.
+# Each failed step stops the start before the ready marker, so a healthcheck on that marker never passes.
 set -euo pipefail
 
+DEFAULT_ADMIN_PASSWORD=admin123
 : "${MAGENTO_VERSION:=}"
 : "${BASE_URL:=localhost}"
 : "${FULL_URL:=https://$BASE_URL}"
 : "${ADMIN_USER:=admin}"
-: "${ADMIN_PASSWORD:=admin123}"
+: "${ADMIN_PASSWORD:=$DEFAULT_ADMIN_PASSWORD}"
 : "${PLUGIN_VERSION:=}"
 : "${FIRST_INSTALL_COMMAND:=}"
 : "${DB_HOST:=db}"
@@ -27,8 +28,8 @@ scripts=/usr/local/lib/magento-scripts
 # shellcheck source=_plugin.sh
 . "$scripts/_plugin.sh"
 
-if [ "$ADMIN_PASSWORD" = admin123 ] && ! is_local_url "$FULL_URL"; then
-  fail "FULL_URL $FULL_URL is not a local address, and ADMIN_PASSWORD is the default admin123. A tunnel or a public address makes the admin reachable from the internet: set another ADMIN_PASSWORD"
+if [ "$ADMIN_PASSWORD" = "$DEFAULT_ADMIN_PASSWORD" ] && ! is_local_url "$FULL_URL"; then
+  fail "FULL_URL $FULL_URL is not a local address, and ADMIN_PASSWORD is the default $DEFAULT_ADMIN_PASSWORD. A tunnel or a public address makes the admin reachable from the internet: set another ADMIN_PASSWORD"
 fi
 
 ready_marker=/tmp/magento-ready
@@ -55,12 +56,13 @@ else
   apply_admin_password
 fi
 set_base_urls
-magento cache:flush >/dev/null
+log "> bin/magento cache:flush"
+as_www php bin/magento cache:flush >/dev/null
 
 touch "$ready_marker"
 log "Magento is ready at $FULL_URL"
 # Only the public default password goes in the log
-if [ "$ADMIN_PASSWORD" = admin123 ]; then
+if [ "$ADMIN_PASSWORD" = "$DEFAULT_ADMIN_PASSWORD" ]; then
   log "Admin: $FULL_URL/admin ($ADMIN_USER / $ADMIN_PASSWORD)"
 else
   log "Admin: $FULL_URL/admin ($ADMIN_USER / the password in ADMIN_PASSWORD)"

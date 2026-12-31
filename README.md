@@ -18,7 +18,7 @@ After that, use Docker compose to build the images:
 docker compose build
 ```
 
-This builds all images. To build one image, give its service name, for example `docker compose build wordpress`.
+This builds the images of the root `docker-compose.yml`. To build one image, give its service name, for example `docker compose build wordpress`.
 
 ## Contents
 
@@ -109,20 +109,13 @@ To build an image on your machine: `docker build --build-arg PHP_VERSION=8.3 -t 
 The image follows the `wordpress` image: it builds on `php-xd`, the start installs the application and the plugin, and the start is the check. It differs where Magento needs it:
 
 - Tags per PHP version, not per version pair. The start installs the Magento version of `MAGENTO_VERSION`, so one image serves each Magento version of its PHP version.
-- A handwritten `versions.json`, not an API. The Composer metadata of `magento/project-community-edition` has the PHP versions of each Magento version. But each Magento version also needs its own MariaDB and OpenSearch version, and the list keeps 2.4.6, which Adobe no longer supports.
-- The start stops on each failed step, and writes `/tmp/magento-ready` only at the end. The web container of the compose stack waits for the healthcheck on that file, because the volume has no code before the first install.
+- A handwritten `versions.json`, not an API. The Composer metadata of `magento/product-community-edition` has the PHP versions of each Magento version. But each Magento version also needs its own MariaDB and OpenSearch version, and the list keeps 2.4.6, which Adobe no longer supports.
+- The start stops on each failed step, and writes `/tmp/magento-ready` only at the end. The compose file that runs the image adds a healthcheck on that file, and the web container waits for it, because the volume has no code before the first install.
 - The database wait stops the start. Like the `wordpress` image, the start waits 30 s for the database, but after that time it stops with an error: Magento cannot start without a database.
 
 ### Versions
 
-`images/magento/versions.json` holds the Magento versions and the PHP versions of each. CI reads it, and the start accepts only a `MAGENTO_VERSION` that it has for the PHP version of the image. MariaDB and OpenSearch are the versions that the shop uses with that Magento version.
-
-| Magento   | PHP      | MariaDB | OpenSearch |
-| --------- | -------- | ------- | ---------- |
-| 2.4.6-p15 | 8.2      | 10.11   | 3.10.0     |
-| 2.4.7-p10 | 8.2, 8.3 | 11.8    | 3.10.0     |
-| 2.4.8-p5  | 8.3, 8.4 | 11.8    | 3.10.0     |
-| 2.4.9     | 8.4, 8.5 | 12.3    | 3.10.0     |
+`images/magento/versions.json` holds the Magento versions and the PHP versions of each. CI reads it, and the start accepts only a `MAGENTO_VERSION` that it has for the PHP version of the image, or the installed version. MariaDB and OpenSearch are the versions that the shop uses with that Magento version.
 
 > [!WARNING]
 > Adobe does not support Magento 2.4.6 since 2026-08-11. The image keeps 2.4.6 only because merchants still run it.
@@ -147,9 +140,9 @@ The image follows the `wordpress` image: it builds on `php-xd`, the start instal
 - Composer blocks no package with a security advisory (`policy.advisories.block` is `false`), so a developer can also install an old plugin release. The Composer audit shows each advisory as a warning. The Magento testshop of plugin-test-shops-infra does the same.
 - The first start installs Magento with the dependency versions of that day. A restart keeps them, also after a new image. To get newer dependencies, remove the volumes with `docker compose down -v`, or run `composer update` in the php container as `www-data` (`docker compose exec --user www-data php composer update`). Files that root creates break the shop.
 - The start installs Magento only into an empty volume. An installed shop keeps its patch when `MAGENTO_VERSION` is its minor version, such as `2.4.8`, also after a new image with another patch. When `MAGENTO_VERSION` is another version, the start stops: remove the volumes with `docker compose down -v`.
-- The start uses a checkout at `/var/www/html/plugins/magento` or `/var/www/html/plugins/sdk` when that folder has a `composer.json`. Composer links it into `vendor/`. A plugin checkout together with `PLUGIN_VERSION` stops the start. The SDK checkout installs with the version in its `composer.json`. When that version does not fit the SDK constraint of the plugin, the start stops: check out an SDK version that fits.
-- The start installs the plugin again when `PLUGIN_VERSION` changes, or when a checkout is mounted or removed. A restart keeps the installed release. To get a newer release, or after a branch switch that changes the `composer.json` of a checkout, run `composer update myparcelnl/magento myparcelnl/sdk` and `bin/magento setup:upgrade` in the php container as `www-data`.
-- `ADMIN_USER` counts only on the first install. To use another user name, remove the volumes with `docker compose down -v`.
+- The start uses a checkout at `/var/www/html/plugins/magento` or `/var/www/html/plugins/sdk` when that folder has a `composer.json`. Composer links it into `vendor/`. A plugin checkout together with `PLUGIN_VERSION` stops the start. The SDK checkout installs with the version in its `composer.json`. Without `PLUGIN_VERSION`, Composer installs the newest plugin release that fits the SDK checkout, which can be an older release. With `PLUGIN_VERSION` or a plugin checkout, a version that does not fit the SDK constraint of the plugin stops the start.
+- The start installs the plugin again when `PLUGIN_VERSION` changes, or when a checkout is mounted or removed. A restart keeps the installed release. To get a newer release, or after a branch switch that changes the `composer.json` of a checkout, run `composer update --with-dependencies myparcelnl/magento myparcelnl/sdk` and `bin/magento setup:upgrade` in the php container as `www-data`.
+- `ADMIN_USER` counts only on the first install. To use another user name, remove the volumes with `docker compose down -v`. On a `FULL_URL` that is not local, a changed `ADMIN_USER` stops the start.
 - A `FULL_URL` is local when its host is `localhost`, a loopback address, a private IPv4 address or `*.dev.myparcel.nl`. On a URL that is not local, for example a tunnel, the start stops when `ADMIN_PASSWORD` is the default `admin123`. With another password, the start sets `ADMIN_PASSWORD` on the admin user at each start.
 
 ## Contributing

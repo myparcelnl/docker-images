@@ -1,4 +1,3 @@
-# Used by build-php-xd.yml, build-wordpress.yml and build-magento.yml.
 name: 'Build and push'
 description: 'Builds and pushes an image. Log in to the registry first.'
 

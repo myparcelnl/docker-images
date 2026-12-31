@@ -1,5 +1,5 @@
 # The php container of a Magento shop: php-fpm, Composer and the start scripts. The first start installs Magento of
-# MAGENTO_VERSION into the web-data volume at /var/www/html, then the MyParcel plugin, in developer mode.
+# MAGENTO_VERSION into the volume at /var/www/html, then the MyParcel plugin, in developer mode.
 # nginx, MariaDB and OpenSearch run in their own containers.
 ARG PHP_VERSION="8.3"
 
@@ -9,18 +9,17 @@ ARG PHP_VERSION
 ARG DEBIAN_FRONTEND=noninteractive
 
 # PHP extensions from the Adobe Open Source requirements that php-xd does not have. ftp, sockets and the other
-# extensions of php-common come with php-cli. PHP 8.5 has OPcache built in, so it has no package.
+# extensions of php-common come with php-cli, xsl with php-xml. PHP 8.5 and later have OPcache built in.
 # gmp: without it, web-token/jwt-framework is slow on RSA tokens (PKSA-nw7t-jkd4-nbqj).
 RUN apt-get update && \
     opcache="php${PHP_VERSION}-opcache" && \
-    if [ "$PHP_VERSION" = "8.5" ]; then opcache=""; fi && \
+    if dpkg --compare-versions "$PHP_VERSION" ge 8.5; then opcache=""; fi && \
     apt-get install -y --no-install-recommends \
       php${PHP_VERSION}-bcmath \
       php${PHP_VERSION}-gd \
       php${PHP_VERSION}-gmp \
       php${PHP_VERSION}-intl \
       php${PHP_VERSION}-soap \
-      php${PHP_VERSION}-xsl \
       php${PHP_VERSION}-zip \
       ${opcache} \
       git \
@@ -32,7 +31,7 @@ RUN apt-get update && \
     && \
     rm -rf /var/lib/apt/lists/*
 
-COPY config/php/magento.ini ${PHP_INI_DIR}/mods-available/
+COPY config/php/mods-available/ ${PHP_INI_DIR}/mods-available/
 COPY config/php-fpm/        ${PHP_INI_DIR}/fpm/pool.d/
 
 ENV COMPOSER_HOME=/var/www/.composer \

@@ -34,10 +34,12 @@ install_plugin() {
   fi
 
   log "> composer require ${packages[*]}"
-  as_www composer require --no-progress --update-with-dependencies "${packages[@]}" \
+  as_www composer require --no-progress --audit-format=plain --update-with-dependencies "${packages[@]}" \
     || fail "Composer could not install ${packages[*]}. The output above gives the cause"
   enable_modules || fail "Magento could not enable the modules of the plugin"
-  # The generated code and the caches hold the previous plugin
+  # The generated code, the caches and the static files hold the previous plugin; a static file of a removed
+  # checkout is a link to nothing, and Magento does not publish the release over it
   rm -rf generated/code generated/metadata var/cache var/page_cache var/view_preprocessed
+  find pub/static -mindepth 1 -maxdepth 1 ! -name .htaccess -exec rm -rf {} +
   printf '%s\n' "$wanted" > "$PLUGIN_MARKER"
 }

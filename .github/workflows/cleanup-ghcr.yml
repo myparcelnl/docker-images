@@ -8,8 +8,8 @@ on:
         type: boolean
         default: true
 
-  # Mondays after the weekly php-xd build and the wordpress and magento builds that follow it. The magento build can
-  # still run at 09:00; the magento job only deletes versions older than two weeks, so its images stay.
+  # Mondays after the weekly php-xd build and the wordpress and magento builds that follow it. The magento job deletes
+  # only versions older than two weeks, so branch tags stay available for two weeks of testing.
   schedule:
     - cron: '0 9 * * 1'
 
